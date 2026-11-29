@@ -183,6 +183,8 @@ object Prefs {
     /** The phone's own screen timeout (ms) saved while we override it, -1 when not overriding. */
     var origTimeout by I("origTimeout", -1)
     var hideCovered by B("hideCovered", true)
+    /** Also treat "dark, held upright and not charging" as being in a pocket or bag (black screen). */
+    var darkPocket by B("darkPocket", true)
 
     /** Ignore every touch while covered, just after being uncovered, when rubbed by fabric, or with more than one finger. */
     var pocketGuard by B("pocketGuard", true)

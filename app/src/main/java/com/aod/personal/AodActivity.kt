@@ -124,6 +124,9 @@ class AodActivity : ComponentActivity(), SensorEventListener {
     private var near = false
     private var down = false
     private var proxSeen = false
+    private var lux = -1f
+    private var darkSince = 0L
+    private var upright = false
     private var hasProx = false
     private lateinit var sm: SensorManager
     private lateinit var km: KeyguardManager
@@ -194,10 +197,20 @@ class AodActivity : ComponentActivity(), SensorEventListener {
         }
     }
 
+    private fun isCharging(): Boolean = try {
+        getSystemService(android.os.BatteryManager::class.java).isCharging
+    } catch (e: Exception) {
+        false
+    }
+
     private fun updateCovered() {
-        val c = Prefs.hideCovered && ((hasProx && !proxSeen) || near || down)
+        // Pocket or bag without the proximity sensor noticing: dark for 5 s, held upright (not lying flat), and not charging.
+        // (Flat on a bedside table, or standing on a charger, stays as the night clock.)
+        val darkPocket = Prefs.darkPocket && lux in 0f..3f && darkSince != 0L && System.currentTimeMillis() - darkSince >= 5_000 &&
+            upright && !isCharging()
+        val c = Prefs.hideCovered && ((hasProx && !proxSeen) || near || down || darkPocket)
         if (c != covered) {
-            AodLog.add("covered=$c near=$near faceDown=$down proxSeen=$proxSeen")
+            AodLog.add("covered=$c near=$near faceDown=$down darkPocket=$darkPocket lux=$lux upright=$upright proxSeen=$proxSeen")
             if (!c) uncoveredAt = System.currentTimeMillis()
         }
         covered = c
@@ -289,6 +302,7 @@ class AodActivity : ComponentActivity(), SensorEventListener {
             sm.getDefaultSensor(Sensor.TYPE_PROXIMITY)?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL) }
             // Once a second, delivered in batches of up to 10 s, so the sensor doesn't keep the processor busy.
             sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.let { sm.registerListener(this, it, 1_000_000, 10_000_000) }
+            sm.getDefaultSensor(Sensor.TYPE_LIGHT)?.let { sm.registerListener(this, it, 1_000_000, 5_000_000) }
         }
     }
 
@@ -431,7 +445,14 @@ class AodActivity : ComponentActivity(), SensorEventListener {
                 near = e.values[0] < minOf(5f, e.sensor.maximumRange)
                 proxSeen = true
             }
-            Sensor.TYPE_ACCELEROMETER -> down = e.values[2] < -7f
+            Sensor.TYPE_ACCELEROMETER -> {
+                down = e.values[2] < -7f
+                upright = Math.abs(e.values[2]) < 6.5f
+            }
+            Sensor.TYPE_LIGHT -> {
+                lux = e.values[0]
+                darkSince = if (lux <= 3f) (if (darkSince == 0L) System.currentTimeMillis() else darkSince) else 0L
+            }
         }
         updateCovered()
     }
