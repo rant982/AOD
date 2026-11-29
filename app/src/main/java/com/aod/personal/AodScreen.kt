@@ -243,7 +243,13 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
     }
     val inNightHours = remember(now) { inNightHours(ctx) } // re-checked every minute
     val night = dnd && inNightHours
-    val dimK = if (night && Prefs.nightDim) Prefs.nightContent.coerceIn(0.05f, 1f) else 1f
+    // Night: dim by the night level. By day: idle at a fraction of full brightness (saves battery on OLED), full for a while after a touch.
+    val touched = AodState.brightTouch.value
+    val dimK = when {
+        night && Prefs.nightDim -> Prefs.nightContent.coerceIn(0.05f, 1f)
+        !night && !touched && Prefs.dayDim < 0.98f -> Prefs.dayDim.coerceIn(0.2f, 1f)
+        else -> 1f
+    }
 
     // Pixel shift (burn-in protection): jump to a new random spot as soon as the AOD appears, then every 45 seconds.
     val density = LocalDensity.current
