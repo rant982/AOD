@@ -481,6 +481,15 @@ private fun SettingsScreen() {
         }
         item { SwitchRow("Go black when face-down or in pocket", Prefs.hideCovered) { Prefs.hideCovered = it } }
         item { SwitchRow("Also go black when it is dark, held upright and not charging (a pocket or bag the proximity sensor missed)", Prefs.darkPocket) { Prefs.darkPocket = it } }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                SwitchRow("Pocket sleep: switch the screen fully off when the phone has been covered for about 8 seconds, and back on when uncovered (saves battery and heat in a pocket)", Prefs.pocketSleep) {
+                    Prefs.pocketSleep = it
+                    if (!it) AodService.instance?.endPocketSleep("switched off in settings", relaunch = false)
+                }
+                Text("Needs the Lock helper. If the AOD ever misbehaves after covering the phone, switch this off.", style = MaterialTheme.typography.bodySmall)
+            }
+        }
         item { SwitchRow("Pocket guard: ignore all touches when covered, just pulled out, or rubbed by fabric or a palm", Prefs.pocketGuard) { Prefs.pocketGuard = it } }
         item { SwitchRow("Power button turns the screen fully off (otherwise the AOD comes straight back)", Prefs.powerOff) { Prefs.powerOff = it } }
         item {

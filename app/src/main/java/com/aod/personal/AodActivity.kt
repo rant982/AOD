@@ -38,6 +38,14 @@ object AodState {
 
     @Volatile var lastLaunch = 0L
 
+    /** Pocket sleep: the screen was switched off on purpose because the phone is covered. Don't bring the AOD back until uncovered. */
+    @Volatile var pocketSleeping = false
+    @Volatile var pocketBlockedUntil = 0L
+    val sleepTimes = mutableListOf<Long>()
+
+    /** True while pocket sleep is on, including after the app was restarted (remembered for up to 6 hours). */
+    fun sleepingNow(): Boolean = pocketSleeping || (Prefs.pocketSleepAt > 0 && System.currentTimeMillis() - Prefs.pocketSleepAt < 6 * 3_600_000L)
+
     /** When an ordinary (non-call, non-alarm) notification last arrived, and when we last brought the AOD back. */
     @Volatile var lastNotifAt = 0L
     @Volatile var lastRelaunch = 0L
@@ -124,6 +132,7 @@ class AodActivity : ComponentActivity(), SensorEventListener {
     private var near = false
     private var down = false
     private var proxSeen = false
+    private var nearSince = 0L
     private var lux = -1f
     private var darkSince = 0L
     private var upright = false
@@ -148,6 +157,7 @@ class AodActivity : ComponentActivity(), SensorEventListener {
             if ((Prefs.nightDim && isNightNow(this@AodActivity)) != lastNight) applyBrightness()
             if (++beats % 5 == 1) Prefs.aodHeartbeat = System.currentTimeMillis()
             if (beats % 15 == 1 && !preview) AodMeter.sample(this@AodActivity) // battery meter, about every 30 s
+            maybePocketSleep()
             if (beats % 150 == 1 && !preview) logBattery() // battery and temperature, about every 5 min, for diagnosing heat and drain
             handler.postDelayed(this, 2000)
         }
@@ -214,6 +224,19 @@ class AodActivity : ComponentActivity(), SensorEventListener {
             AodLog.add("battery: $level% ${"%.1f".format(temp)}\u00B0C $plug ${b.ma?.let { "%+d mA".format(it) } ?: ""} covered=$covered night=${isNightNow(this)}")
         } catch (e: Exception) {
         }
+    }
+
+    /**
+     * Pocket sleep: covered (proximity sensor) for 8 s means a pocket or bag, so switch the screen fully off. A black screen
+     * still keeps the display and touch panel running (and in a pocket the touch panel is being pressed all the time).
+     */
+    private fun maybePocketSleep() {
+        if (preview || !Prefs.pocketSleep || !Prefs.hideCovered || nearSince == 0L || !near) return
+        val now = System.currentTimeMillis()
+        if (now - nearSince < 8_000) return
+        if (now - AodState.lastFullScreenAt < 120_000) return
+        if (getSystemService(android.media.AudioManager::class.java).mode != android.media.AudioManager.MODE_NORMAL) return
+        if (AodService.instance?.beginPocketSleep() == true) nearSince = 0L
     }
 
     private fun isCharging(): Boolean = try {
@@ -461,7 +484,10 @@ class AodActivity : ComponentActivity(), SensorEventListener {
     override fun onSensorChanged(e: SensorEvent) {
         when (e.sensor.type) {
             Sensor.TYPE_PROXIMITY -> {
-                near = e.values[0] < minOf(5f, e.sensor.maximumRange)
+                val nowNear = e.values[0] < minOf(5f, e.sensor.maximumRange)
+                if (nowNear && !near) nearSince = System.currentTimeMillis()
+                if (!nowNear) nearSince = 0L
+                near = nowNear
                 proxSeen = true
             }
             Sensor.TYPE_ACCELEROMETER -> {

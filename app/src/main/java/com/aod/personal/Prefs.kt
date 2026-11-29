@@ -185,6 +185,10 @@ object Prefs {
     var hideCovered by B("hideCovered", true)
     /** Also treat "dark, held upright and not charging" as being in a pocket or bag (black screen). */
     var darkPocket by B("darkPocket", true)
+    /** Pocket sleep: when the proximity sensor has been covered for about 8 s, switch the screen fully off; it comes back when uncovered. */
+    var pocketSleep by B("pocketSleep", true)
+    /** When pocket sleep began (0 = not sleeping), so a restarted app still knows the screen was switched off on purpose. */
+    var pocketSleepAt by L("pocketSleepAt", 0L)
 
     /** Ignore every touch while covered, just after being uncovered, when rubbed by fabric, or with more than one finger. */
     var pocketGuard by B("pocketGuard", true)

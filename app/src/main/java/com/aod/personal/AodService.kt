@@ -11,7 +11,12 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.os.Build
+import android.os.PowerManager
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -28,6 +33,80 @@ class AodService : Service() {
 
     companion object {
         @Volatile var running = false
+        @Volatile var instance: AodService? = null
+    }
+
+    // ---- Pocket sleep ----------------------------------------------------------------------------------------------
+    private val proxListener = object : SensorEventListener {
+        override fun onSensorChanged(e: SensorEvent) {
+            val near = e.values[0] < minOf(5f, e.sensor.maximumRange)
+            handler.removeCallbacks(uncoveredRun)
+            // Uncovered for 1.5 s in a row (so a flicker in a pocket doesn't wake it).
+            if (!near) handler.postDelayed(uncoveredRun, 1500)
+        }
+
+        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+    }
+    private val uncoveredRun = Runnable { endPocketSleep("it was uncovered", relaunch = true) }
+    private var watchingProx = false
+
+    private fun watchProximity(on: Boolean) {
+        val sm = getSystemService(SensorManager::class.java)
+        if (on && !watchingProx) {
+            sm.getDefaultSensor(Sensor.TYPE_PROXIMITY)?.let {
+                sm.registerListener(proxListener, it, SensorManager.SENSOR_DELAY_NORMAL)
+                watchingProx = true
+            }
+        } else if (!on && watchingProx) {
+            sm.unregisterListener(proxListener)
+            watchingProx = false
+            handler.removeCallbacks(uncoveredRun)
+        }
+    }
+
+    /** Called by the AOD when the phone has been covered for a while. Switches the screen off and starts watching for it to be uncovered. */
+    fun beginPocketSleep(): Boolean {
+        val now = System.currentTimeMillis()
+        if (!Prefs.pocketSleep || now < AodState.pocketBlockedUntil || AodState.pocketSleeping) return false
+        if (LockHelperService.instance == null) {
+            AodState.pocketBlockedUntil = now + 30 * 60_000L
+            AodState.log("Pocket sleep not possible: the Lock helper (accessibility) isn't running.")
+            return false
+        }
+        // Loop guard: never more than 3 pocket sleeps in two minutes; after that, back to a black screen for 10 minutes.
+        AodState.sleepTimes.removeAll { now - it > 120_000 }
+        AodState.sleepTimes.add(now)
+        if (AodState.sleepTimes.size > 3) {
+            AodState.pocketBlockedUntil = now + 10 * 60_000L
+            AodState.sleepTimes.clear()
+            AodState.log("Pocket sleep paused for 10 minutes: it kept switching on and off.")
+            return false
+        }
+        if (getSystemService(SensorManager::class.java).getDefaultSensor(Sensor.TYPE_PROXIMITY) == null) return false
+        AodState.pocketSleeping = true
+        Prefs.pocketSleepAt = now
+        Prefs.aodHeartbeat = 0
+        watchProximity(true)
+        AodState.log("Pocket sleep: covered for a while, so the screen is being switched off. It comes back when uncovered.")
+        lockPhone(this)
+        // If the screen didn't actually go off, give up on this (and don't try again for 30 minutes).
+        handler.postDelayed({
+            if (AodState.pocketSleeping && getSystemService(PowerManager::class.java).isInteractive) {
+                AodState.pocketBlockedUntil = System.currentTimeMillis() + 30 * 60_000L
+                endPocketSleep("the screen would not switch off", relaunch = false)
+            }
+        }, 3000)
+        return true
+    }
+
+    /** Pocket sleep is over. [relaunch] = bring the AOD back (when uncovered); not when the user woke the phone themselves. */
+    fun endPocketSleep(why: String, relaunch: Boolean) {
+        if (!AodState.pocketSleeping && Prefs.pocketSleepAt == 0L) return
+        AodState.pocketSleeping = false
+        Prefs.pocketSleepAt = 0L
+        watchProximity(false)
+        AodState.log("Pocket sleep over ($why)." + if (relaunch) " Bringing the AOD back." else "")
+        if (relaunch && !AodState.showing) handler.post { launch(true) }
     }
 
     private val screenReceiver = object : BroadcastReceiver() {
@@ -36,10 +115,20 @@ class AodService : Service() {
             val state = "showing=${AodState.showing} deviceLocked=${kmx.isDeviceLocked} keyguard=${kmx.isKeyguardLocked}"
             if (i.action == Intent.ACTION_SCREEN_ON) {
                 AodLog.add("SCREEN_ON $state")
+                // The phone was woken by the user (power button) or a notification, not by being uncovered: leave pocket sleep.
+                if (AodState.pocketSleeping && Prefs.pocketSleepAt > 0 && System.currentTimeMillis() - Prefs.pocketSleepAt > 2000) {
+                    endPocketSleep("the screen was switched on", relaunch = false)
+                }
                 return
             }
             if (i.action != Intent.ACTION_SCREEN_OFF) return
             AodLog.add("SCREEN_OFF $state")
+            if (AodState.pocketSleeping) {
+                // We switched the screen off on purpose (pocket sleep). Close the AOD and leave the screen off.
+                AodState.finish()
+                AodLog.add("SCREEN_OFF: pocket sleep, so the AOD was not relaunched")
+                return
+            }
             if (System.currentTimeMillis() < AodState.suppressRelaunchUntil) {
                 // The user was on the way into the phone (lock screen timed out first): don't throw the AOD back up.
                 AodState.suppressRelaunchUntil = 0
@@ -105,12 +194,21 @@ class AodService : Service() {
         super.onCreate()
         Prefs.init(this)
         running = true
+        instance = this
         AodLog.add("service created")
         registerReceiver(screenReceiver, IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF)
             addAction(Intent.ACTION_SCREEN_ON)
         })
         registerReceiver(unlockReceiver, IntentFilter(Intent.ACTION_USER_PRESENT))
+        // The app was restarted while the screen was switched off for pocket sleep: keep watching for it to be uncovered.
+        if (Prefs.pocketSleepAt > 0) {
+            if (System.currentTimeMillis() - Prefs.pocketSleepAt < 6 * 3_600_000L && !getSystemService(PowerManager::class.java).isInteractive) {
+                AodState.pocketSleeping = true
+                watchProximity(true)
+                AodLog.add("Pocket sleep resumed after the app restarted.")
+            } else Prefs.pocketSleepAt = 0L
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -187,6 +285,10 @@ class AodService : Service() {
 
     override fun onDestroy() {
         running = false
+        if (instance === this) instance = null
+        watchProximity(false)
+        AodState.pocketSleeping = false
+        Prefs.pocketSleepAt = 0L
         AodLog.add("service destroyed")
         IdleTimeout.apply(this, false) // give the phone its own screen timeout back
         NightBrightness.restore(this)
