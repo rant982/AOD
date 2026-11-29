@@ -148,6 +148,7 @@ class AodActivity : ComponentActivity(), SensorEventListener {
             if ((Prefs.nightDim && isNightNow(this@AodActivity)) != lastNight) applyBrightness()
             if (++beats % 5 == 1) Prefs.aodHeartbeat = System.currentTimeMillis()
             if (beats % 15 == 1 && !preview) AodMeter.sample(this@AodActivity) // battery meter, about every 30 s
+            if (beats % 150 == 1 && !preview) logBattery() // battery and temperature, about every 5 min, for diagnosing heat and drain
             handler.postDelayed(this, 2000)
         }
     }
@@ -194,6 +195,24 @@ class AodActivity : ComponentActivity(), SensorEventListener {
         if (!notedGone) {
             notedGone = true
             AodState.log("Lock screen was gone (unlocked straight to home) while the AOD showed; AOD kept in front. Leaving it now asks for face, fingerprint or PIN.")
+        }
+    }
+
+    /** One line in the event log: level, temperature, charging state and current, so heat and drain can be traced afterwards. */
+    private fun logBattery() {
+        try {
+            val i = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            val level = i?.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) ?: -1
+            val temp = (i?.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10.0
+            val plug = when (i?.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0) ?: 0) {
+                0 -> "on battery"
+                android.os.BatteryManager.BATTERY_PLUGGED_WIRELESS -> "wireless charger"
+                android.os.BatteryManager.BATTERY_PLUGGED_USB -> "USB"
+                else -> "AC charger"
+            }
+            val b = batteryInfo(this)
+            AodLog.add("battery: $level% ${"%.1f".format(temp)}\u00B0C $plug ${b.ma?.let { "%+d mA".format(it) } ?: ""} covered=$covered night=${isNightNow(this)}")
+        } catch (e: Exception) {
         }
     }
 
