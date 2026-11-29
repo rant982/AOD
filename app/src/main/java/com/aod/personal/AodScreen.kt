@@ -557,7 +557,8 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                                                     AodLog.add("message tapped pkg=${n.pkg} hasMore=$hasMore textLen=${n.text.length} fullLen=${n.full.length}")
                                                 } else expanded = n.key
                                             },
-                                            onTriple = { activity?.let { a -> openNotification(a, n) } }
+                                            onTriple = { activity?.let { a -> openNotification(a, n) } },
+                                            delaySingle = true
                                         )
                                         .padding(vertical = 6.dp, horizontal = 8.dp)
                                 )
@@ -627,6 +628,8 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                                             }
                                         }
                                     }
+                                    // A plain button for the same thing as double-tapping the message: unlock, then open it in its app.
+                                    HideChip("Open", dim, "\u2197") { activity?.let { a -> openNotification(a, n) } }
                                     if (same.size > 1) {
                                         HideChip("Clear all ${same.size}", dim) {
                                             NotifService.dismissAll(same.map { x -> x.key })
@@ -718,19 +721,32 @@ private fun Logo(accent: Color) {
 }
 
 /** Single tap -> onTap; the set number of quick taps (2 by default) -> onTriple. Consumes the taps so the global wake gesture doesn't fire. */
-private fun Modifier.tapOrTriple(onTap: () -> Unit, onTriple: () -> Unit, taps: Int = Prefs.openTaps): Modifier = composed {
+private fun Modifier.tapOrTriple(onTap: () -> Unit, onTriple: () -> Unit, taps: Int = Prefs.openTaps, delaySingle: Boolean = false): Modifier = composed {
     val tap by rememberUpdatedState(onTap)
     val triple by rememberUpdatedState(onTriple)
     val times = remember { mutableListOf<Long>() }
+    val scope = rememberCoroutineScope()
+    val pending = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
+    // For a 2-tap setting the second tap must come within 0.6 s; otherwise within 0.8 s.
+    val gap = if (taps == 2) 600L else 800L
     pointerInput(Unit) {
         detectTapGestures(onTap = {
             val t = System.currentTimeMillis()
-            times.removeAll { t - it > 800 }
+            times.removeAll { t - it > gap }
             times.add(t)
+            pending[0]?.cancel()
+            pending[0] = null
             if (times.size >= taps) {
                 times.clear()
                 triple()
-            } else if (times.size == 1) tap()
+            } else if (times.size == 1) {
+                // delaySingle: wait to see whether a second tap follows, so the single-tap action (e.g. showing the whole
+                // message) doesn't fire and rearrange the screen under your finger in the middle of a double-tap.
+                if (delaySingle) pending[0] = scope.launch {
+                    delay(gap + 30)
+                    tap()
+                } else tap()
+            }
         })
     }
 }
