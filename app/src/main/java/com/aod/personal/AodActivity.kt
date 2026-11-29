@@ -377,7 +377,7 @@ class AodActivity : ComponentActivity(), SensorEventListener {
                     y0 > dm.heightPixels - m * 2 -> "bottom-edge"
                     else -> ""
                 }
-                AodLog.add("touch ${if (e.actionMasked == MotionEvent.ACTION_UP) "up" else "cancel"} dx=${(e.rawX - x0).toInt()} dy=${(e.rawY - y0).toInt()} ${e.eventTime - tDown}ms $edge")
+                AodLog.limited("touch", 3000, "touch ${if (e.actionMasked == MotionEvent.ACTION_UP) "up" else "cancel"} dx=${(e.rawX - x0).toInt()} dy=${(e.rawY - y0).toInt()} ${e.eventTime - tDown}ms $edge")
             }
         }
         if (Prefs.pocketGuard) {
@@ -401,12 +401,12 @@ class AodActivity : ComponentActivity(), SensorEventListener {
                     }
                     if (reason != null) {
                         gestureBlocked = true
-                        AodLog.add("touch ignored: $reason")
+                        AodLog.limited("ignored", 10_000, "touch ignored: $reason")
                     }
                 }
                 MotionEvent.ACTION_POINTER_DOWN -> if (!gestureBlocked) {
                     gestureBlocked = true
-                    AodLog.add("touch ignored: more than one finger")
+                    AodLog.limited("ignored", 10_000, "touch ignored: more than one finger")
                     if (gestureReachedContent) {
                         // Tell the screen content the gesture is cancelled, so nothing is left half-done.
                         val cancel = MotionEvent.obtain(e)
@@ -465,7 +465,8 @@ class AodActivity : ComponentActivity(), SensorEventListener {
                 proxSeen = true
             }
             Sensor.TYPE_ACCELEROMETER -> {
-                down = e.values[2] < -7f
+                // Hysteresis: once face-down, only count as face-up again past -5.5, so a phone resting near the edge doesn't flicker.
+                down = if (down) e.values[2] < -5.5f else e.values[2] < -7f
                 upright = Math.abs(e.values[2]) < 6.5f
             }
             Sensor.TYPE_LIGHT -> {

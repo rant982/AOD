@@ -77,6 +77,22 @@ object AodLog {
         (c.applicationContext.getSharedPreferences("aodlog", Context.MODE_PRIVATE).getString("kills", "") ?: "")
             .split(",").mapNotNull { it.toLongOrNull() }.filter { it > sinceMs }
 
+    private val limitedLast = HashMap<String, Long>()
+    private val limitedSkipped = HashMap<String, Int>()
+
+    /** Like [add], but at most one line per [minGapMs] for this key; the lines skipped in between are counted. For noisy events (touches in a pocket). */
+    @Synchronized
+    fun limited(key: String, minGapMs: Long, msg: String) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - (limitedLast[key] ?: -minGapMs) < minGapMs) {
+            limitedSkipped[key] = (limitedSkipped[key] ?: 0) + 1
+            return
+        }
+        limitedLast[key] = now
+        val n = limitedSkipped.remove(key) ?: 0
+        add(if (n > 0) "$msg (+$n more like this)" else msg)
+    }
+
     @Synchronized
     fun add(msg: String) {
         val f = file ?: return
