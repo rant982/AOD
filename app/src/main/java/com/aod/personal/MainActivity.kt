@@ -473,7 +473,7 @@ private fun SettingsScreen() {
             }
         }
         item { SwitchRow("Low refresh rate while the AOD is up (saves battery; the clock only changes once a minute)", Prefs.lowRefresh) { Prefs.lowRefresh = it } }
-        item { SliderRow("Daytime AOD brightness (far left = follow the phone's brightness, including automatic; otherwise a fixed level, lower saves battery)", Prefs.dayBrightness, 0f..0.5f) { Prefs.dayBrightness = if (it < 0.03f) 0f else it } }
+        item { SliderRow("Daytime AOD brightness when idle (right = same as the phone, left = dimmer; a touch brightens it for 15 s)", Prefs.dayDim, 0.2f..1f) { Prefs.dayDim = it } }
         item { SwitchRow("Pixel shift (burn-in protection)", Prefs.pixelShift) { Prefs.pixelShift = it } }
         item {
             var amount by remember { mutableIntStateOf(Prefs.shiftAmount) }

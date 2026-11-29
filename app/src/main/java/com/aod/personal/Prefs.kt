@@ -125,8 +125,10 @@ object Prefs {
     var meterUah by L("meterUah", 0L)
     /** Ask the screen for its lowest refresh rate while the AOD is up (the clock changes once a minute). */
     var lowRefresh by B("lowRefresh", true)
-    /** Fixed AOD brightness by day (0 = follow the phone's brightness setting, including automatic). */
-    var dayBrightness by F("dayBrightness", 0f)
+    /** By day the idle AOD is this share of the phone's own brightness (automatic included); 1 = same as the phone. A touch brightens it for a while. */
+    var dayDim by F("dayDim", 0.5f)
+    /** The phone's own brightness (0..1) last seen while the AOD wasn't dimming it. */
+    var phoneBrightness by F("phoneBrightness", -1f)
     /** The build whose release notes were last shown, so they pop up once after an update. */
     var lastSeenBuild by I("lastSeenBuild", 0)
     /** Your own one-tap reply starters, comma separated; shown beside the phone's suggested replies. */

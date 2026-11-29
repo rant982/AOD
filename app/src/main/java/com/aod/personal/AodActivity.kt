@@ -219,6 +219,48 @@ class AodActivity : ComponentActivity(), SensorEventListener {
         }
     }
 
+    /** True for a while after a touch: the AOD shows at the phone's normal brightness instead of the idle level. */
+    private var touchBright = false
+    private val dimAgain = Runnable {
+        touchBright = false
+        applyBrightness()
+    }
+
+    /** The phone's own current brightness 0..1 (automatic included), remembered so a restart can't dim it twice. */
+    @Suppress("DEPRECATION")
+    private fun readPhoneBrightness(): Float {
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 31) {
+                val b = windowManager.defaultDisplay.brightnessInfo?.brightness
+                if (b != null && b > 0f) return b
+            }
+        } catch (e: Exception) {
+        }
+        return try {
+            android.provider.Settings.System.getInt(contentResolver, android.provider.Settings.System.SCREEN_BRIGHTNESS, 128) / 255f
+        } catch (e: Exception) {
+            0.5f
+        }
+    }
+
+    private fun phoneLevel(): Float {
+        if (Prefs.phoneBrightness <= 0f) Prefs.phoneBrightness = readPhoneBrightness()
+        return Prefs.phoneBrightness
+    }
+
+    /** A touch by day brightens the AOD for 15 seconds, and re-reads the phone's brightness (it may have changed with the light). */
+    private fun brightenForTouch() {
+        if (Prefs.dayDim >= 0.98f || preview) return
+        handler.removeCallbacks(dimAgain)
+        handler.postDelayed(dimAgain, 15_000)
+        if (!touchBright) {
+            touchBright = true
+            applyBrightness()
+            // Give the screen a moment to reach the phone's level, then remember it.
+            handler.postDelayed({ if (touchBright) readPhoneBrightness().let { if (it > 0f) Prefs.phoneBrightness = it } }, 1200)
+        }
+    }
+
     private fun isDnd(): Boolean {
         val f = getSystemService(NotificationManager::class.java).currentInterruptionFilter
         return f != NotificationManager.INTERRUPTION_FILTER_ALL && f != NotificationManager.INTERRUPTION_FILTER_UNKNOWN
@@ -230,9 +272,12 @@ class AodActivity : ComponentActivity(), SensorEventListener {
         // Never 0: on some phones "lowest" is dark enough to look switched off. 0.02 is dim but still a readable clock.
         val night = Prefs.nightDim && isNightNow(this)
         lastNight = night
-        lp.screenBrightness = if (night) Prefs.nightBrightness.coerceAtLeast(0.02f)
-        else if (Prefs.dayBrightness > 0f) Prefs.dayBrightness.coerceIn(0.02f, 1f)
-        else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+        val idleDim = Prefs.dayDim < 0.98f && !touchBright
+        lp.screenBrightness = when {
+            night -> Prefs.nightBrightness.coerceAtLeast(0.02f)
+            idleDim -> (phoneLevel() * Prefs.dayDim).coerceIn(0.02f, 1f) // idle by day: a share of the phone's brightness
+            else -> WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE // touched (or set to 100%): the phone's own brightness
+        }
         AodLog.add("brightness night=$night value=${lp.screenBrightness}")
         window.attributes = lp
         if (!preview) NightBrightness.apply(applicationContext, night)
@@ -378,6 +423,7 @@ class AodActivity : ComponentActivity(), SensorEventListener {
             }
             if (e.actionMasked == MotionEvent.ACTION_DOWN) gestureReachedContent = true
         }
+        if (e.actionMasked == MotionEvent.ACTION_DOWN) brightenForTouch()
         return super.dispatchTouchEvent(e)
     }
 
