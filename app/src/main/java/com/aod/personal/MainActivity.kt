@@ -502,22 +502,24 @@ private fun SettingsScreen() {
 
         item { Header("Diagnostics") }
         item {
-            val logText = remember(tick) { AodLog.read().lines().takeLast(12).joinToString("\n") }
+            val logText = remember(tick) { AodLog.read().lines().takeLast(30).joinToString("\n") }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     "If the AOD ever switches to the lock or home screen by itself, tap Copy event log straight afterwards and paste it to Claude. It holds app names and lock states only, never notification text.",
                     style = MaterialTheme.typography.bodySmall
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button({
                         val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
-                        cm.setPrimaryClip(android.content.ClipData.newPlainText("AOD event log", AodLog.read()))
-                        android.widget.Toast.makeText(ctx, "Event log copied", android.widget.Toast.LENGTH_SHORT).show()
+                        // The newest 300 lines only: the whole log is so long that a chat message cuts off its end (the newest part).
+                        cm.setPrimaryClip(android.content.ClipData.newPlainText("AOD event log", AodLog.read().lines().takeLast(300).joinToString("\n")))
+                        android.widget.Toast.makeText(ctx, "Copied the newest 300 lines", android.widget.Toast.LENGTH_SHORT).show()
                     }) { Text("Copy event log") }
                     OutlinedButton({
                         val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, AodLog.read())
                         ctx.startActivity(Intent.createChooser(send, "Share event log"))
                     }) { Text("Share") }
+                    OutlinedButton({ tick++ }) { Text("Refresh") }
                     OutlinedButton({
                         AodLog.clear()
                         tick++
