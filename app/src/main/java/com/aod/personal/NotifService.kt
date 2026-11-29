@@ -15,6 +15,22 @@ class NotifService : NotificationListenerService() {
 
     private val appIconCache = HashMap<String, android.graphics.Bitmap?>()
     private val lastLogged = HashMap<String, Long>()
+    private val iconCache = HashMap<String, android.graphics.Bitmap?>()
+
+    // A chatty app can post several times a second; do the (fairly heavy) rebuild once for the burst.
+    private val refreshHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var pendingEmit = false
+    private val refreshRun = Runnable {
+        val e = pendingEmit
+        pendingEmit = false
+        refresh(e)
+    }
+
+    private fun refreshSoon(emit: Boolean) {
+        pendingEmit = pendingEmit || emit
+        refreshHandler.removeCallbacks(refreshRun)
+        refreshHandler.postDelayed(refreshRun, 400)
+    }
 
     companion object {
         @Volatile private var instance: NotifService? = null
@@ -149,11 +165,12 @@ class NotifService : NotificationListenerService() {
         } else if (sbn.packageName != packageName) {
             AodState.lastNotifAt = System.currentTimeMillis()
         }
-        refresh(true)
+        refreshSoon(true)
     }
-    override fun onNotificationRemoved(sbn: StatusBarNotification) = refresh(false)
+    override fun onNotificationRemoved(sbn: StatusBarNotification) = refreshSoon(false)
 
     fun refresh(emit: Boolean) {
+        if (iconCache.size > 80) iconCache.clear()
         Prefs.init(this)
         val blocked = Prefs.blocked
         val muted = Prefs.muted
@@ -198,7 +215,7 @@ class NotifService : NotificationListenerService() {
                     null
                 } },
                 icon = try {
-                    sbn.notification.smallIcon?.loadDrawable(this)?.toBitmap(64, 64)
+                    iconCache.getOrPut("${sbn.key}|${sbn.postTime}") { sbn.notification.smallIcon?.loadDrawable(this)?.toBitmap(64, 64) }
                 } catch (e: Exception) {
                     null
                 }

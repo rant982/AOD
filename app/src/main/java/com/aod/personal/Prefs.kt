@@ -120,6 +120,13 @@ object Prefs {
     var flashIcon by B("flashIcon", true)
     /** Show a Reply button on notifications that accept replies (sending needs a long press). */
     var allowReply by B("allowReply", true)
+    /** Battery meter totals: time and charge used while the AOD was showing on battery. */
+    var meterMs by L("meterMs", 0L)
+    var meterUah by L("meterUah", 0L)
+    /** Ask the screen for its lowest refresh rate while the AOD is up (the clock changes once a minute). */
+    var lowRefresh by B("lowRefresh", true)
+    /** Fixed AOD brightness by day (0 = follow the phone's brightness setting, including automatic). */
+    var dayBrightness by F("dayBrightness", 0f)
     /** The build whose release notes were last shown, so they pop up once after an update. */
     var lastSeenBuild by I("lastSeenBuild", 0)
     /** Your own one-tap reply starters, comma separated; shown beside the phone's suggested replies. */

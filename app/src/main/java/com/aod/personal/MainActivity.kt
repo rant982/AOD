@@ -113,7 +113,7 @@ private fun saveLogo(ctx: Context, uri: Uri) {
     FileOutputStream(File(ctx.filesDir, "logo.png")).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 private fun SettingsScreen() {
     val ctx = LocalContext.current
@@ -236,6 +236,7 @@ private fun SettingsScreen() {
                         else "Restarted by the phone in the last hour: ${kills.size} (last at ${java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date(kills.max()))}). If this keeps growing, finish the Vivo battery and autostart steps below.",
                         style = MaterialTheme.typography.bodySmall
                     )
+                    Text(remember(tick) { AodMeter.summary(ctx) }, style = MaterialTheme.typography.bodySmall)
                     Text("Pixel shift: ${AodState.shiftNote}", style = MaterialTheme.typography.bodySmall)
                     Text("Night mode: ${if (isNightNow(ctx)) "ON (Do Not Disturb is on, within night hours)" else if (isDndOn(ctx)) "off (Do Not Disturb is on, but it's outside the night hours)" else "off (Do Not Disturb is off)"}", style = MaterialTheme.typography.bodySmall)
                     Text(
@@ -243,8 +244,9 @@ private fun SettingsScreen() {
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.padding(top = 4.dp)
                     )
-                    Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton({ tick++ }) { Text("Re-run checks") }
+                        OutlinedButton({ Prefs.meterMs = 0L; Prefs.meterUah = 0L; tick++ }) { Text("Reset battery meter") }
                         OutlinedButton({
                             ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}")))
                         }) { Text("App settings") }
@@ -470,6 +472,8 @@ private fun SettingsScreen() {
                 }
             }
         }
+        item { SwitchRow("Low refresh rate while the AOD is up (saves battery; the clock only changes once a minute)", Prefs.lowRefresh) { Prefs.lowRefresh = it } }
+        item { SliderRow("Daytime AOD brightness (far left = follow the phone's brightness, including automatic; otherwise a fixed level, lower saves battery)", Prefs.dayBrightness, 0f..0.5f) { Prefs.dayBrightness = if (it < 0.03f) 0f else it } }
         item { SwitchRow("Pixel shift (burn-in protection)", Prefs.pixelShift) { Prefs.pixelShift = it } }
         item {
             var amount by remember { mutableIntStateOf(Prefs.shiftAmount) }
