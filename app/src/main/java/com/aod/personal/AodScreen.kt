@@ -161,6 +161,7 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
     }
     // Weather: tap once = full detail and a fresh forecast; tap again (within 10 seconds) = open the forecast.
     var weatherExpanded by remember { mutableStateOf(false) }
+    var calExpanded by remember { mutableStateOf(false) }
     var batteryExpanded by remember { mutableStateOf(false) }
     var replying by remember { mutableStateOf<String?>(null) } // key of the notification being replied to
     var replyText by remember { mutableStateOf("") }
@@ -459,16 +460,25 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
 
                     // Swipe the next appointment away, or triple-tap it to open it in the calendar.
                     "CALENDAR" -> event?.takeIf { Prefs.showCalendar }?.let { ev ->
-                        val time = if (ev.begin <= now) "Now" else SimpleDateFormat(if (Prefs.use24h) "HH:mm" else "h:mm a", Locale.getDefault()).format(Date(ev.begin))
+                        // Headline "Appointment"; tap once for whose diary it is, the start and end times and the title.
+                        val timeFmt = SimpleDateFormat(if (Prefs.use24h) "HH:mm" else "h:mm a", Locale.getDefault())
+                        val open = calExpanded || Prefs.calendarStyle == 1
+                        val span = if (ev.begin <= now) "Now until ${timeFmt.format(Date(ev.end))}" else "${timeFmt.format(Date(ev.begin))} \u2013 ${timeFmt.format(Date(ev.end))}"
+                        val head = if (ev.calendar.isNotBlank()) "${ev.calendar} \u00B7 $span" else span
                         Line(
-                            "📅 $time  ${ev.title}", infoC, 14,
+                            if (open) "\uD83D\uDCC5 $head\n${ev.title}" else "\uD83D\uDCC5 Appointment \u25BE", infoC, 14,
                             Modifier
                                 .swipeAway {
                                     CalendarRepo.dismiss(ev)
                                     event = null
+                                    calExpanded = false
                                     scope.launch { event = withContext(Dispatchers.IO) { CalendarRepo.next(ctx) } }
                                 }
-                                .tapOrTriple(onTap = {}, onTriple = { activity?.let { a -> openCalendarEvent(a, ev) } })
+                                .tapOrTriple(
+                                    onTap = { calExpanded = !calExpanded },
+                                    onTriple = { activity?.let { a -> openCalendarEvent(a, ev) } },
+                                    delaySingle = true
+                                )
                                 .padding(vertical = 6.dp)
                         )
                     }

@@ -182,6 +182,8 @@ object Prefs {
     var idleMinutes by I("idleMinutes", 0)
     /** The phone's own screen timeout (ms) saved while we override it, -1 when not overriding. */
     var origTimeout by I("origTimeout", -1)
+    /** Calendar line: 0 = just "Appointment" (tap for whose diary, the times and the title), 1 = always the full detail. */
+    var calendarStyle by I("calendarStyle", 0)
     var hideCovered by B("hideCovered", true)
     /** Also treat "dark, held upright and not charging" as being in a pocket or bag (black screen). */
     var darkPocket by B("darkPocket", true)

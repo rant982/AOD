@@ -17,13 +17,21 @@ import java.net.URL
 data class NotifItem(val key: String, val pkg: String, val app: String, val title: String, val text: String, val icon: Bitmap?, val intent: PendingIntent?, val color: Int = 0, val appIcon: Bitmap? = null, val full: String = "", val reply: android.app.Notification.Action? = null, val suggestions: List<String> = emptyList(), val markRead: android.app.Notification.Action? = null)
 data class MediaInfo(val title: String, val artist: String)
 data class Weather(val tempC: Float, val code: Int, val feelsC: Float? = null, val hiC: Float? = null, val loC: Float? = null)
-data class CalEvent(val title: String, val begin: Long, val end: Long, val id: Long = 0)
+data class CalEvent(val title: String, val begin: Long, val end: Long, val id: Long = 0, val calendar: String = "")
 
 object NotifRepo {
     val items = MutableStateFlow<List<NotifItem>>(emptyList())
     val media = MutableStateFlow<MediaInfo?>(null)
     /** Emits the package name of each genuinely new notification (for edge lighting and the icon flash). */
     val events = MutableSharedFlow<String>(extraBufferCapacity = 4)
+}
+
+/** Whose diary: the calendar's own name, or the owner's account with the e-mail ending dropped ("belinda.smith@x.com" becomes "Belinda Smith"). */
+fun niceCalendarName(display: String?, owner: String?): String {
+    val raw = (display?.takeIf { it.isNotBlank() } ?: owner).orEmpty().trim()
+    if (!raw.contains('@')) return raw
+    return raw.substringBefore('@').replace('.', ' ').replace('_', ' ').split(' ').filter { it.isNotEmpty() }
+        .joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }
 }
 
 object CalendarRepo {
@@ -51,7 +59,10 @@ object CalendarRepo {
         return try {
             ctx.contentResolver.query(
                 b.build(),
-                arrayOf(CalendarContract.Instances.TITLE, CalendarContract.Instances.BEGIN, CalendarContract.Instances.END, CalendarContract.Instances.ALL_DAY, CalendarContract.Instances.EVENT_ID),
+                arrayOf(
+                    CalendarContract.Instances.TITLE, CalendarContract.Instances.BEGIN, CalendarContract.Instances.END, CalendarContract.Instances.ALL_DAY,
+                    CalendarContract.Instances.EVENT_ID, CalendarContract.Instances.CALENDAR_DISPLAY_NAME, CalendarContract.Instances.OWNER_ACCOUNT
+                ),
                 null, null, "begin ASC"
             )?.use { c ->
                 var result: CalEvent? = null
@@ -61,7 +72,7 @@ object CalendarRepo {
                     val end = c.getLong(2)
                     if (end <= now) continue
                     if (key(c.getLong(4), c.getLong(1)) in dismissed) continue
-                    result = CalEvent(c.getString(0) ?: "(no title)", c.getLong(1), end, c.getLong(4))
+                    result = CalEvent(c.getString(0) ?: "(no title)", c.getLong(1), end, c.getLong(4), niceCalendarName(c.getString(5), c.getString(6)))
                     break
                 }
                 result
