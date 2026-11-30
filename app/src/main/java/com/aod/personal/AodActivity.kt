@@ -158,7 +158,8 @@ class AodActivity : ComponentActivity(), SensorEventListener {
             if (++beats % 5 == 1) Prefs.aodHeartbeat = System.currentTimeMillis()
             if (beats % 15 == 1 && !preview) AodMeter.sample(this@AodActivity) // battery meter, about every 30 s
             maybePocketSleep()
-            if (beats % 150 == 1 && !preview) logBattery() // battery and temperature, about every 5 min, for diagnosing heat and drain
+            // Battery and temperature: 1 minute after the AOD appears (the first seconds are a power spike from the screen turning on), then every 5 minutes.
+            if ((beats == 30 || beats % 150 == 0) && !preview) logBattery()
             handler.postDelayed(this, 2000)
         }
     }
