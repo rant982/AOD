@@ -842,6 +842,7 @@ private fun openNotification(activity: Activity, n: NotifItem) {
             activity.finish()
         }
         else -> authenticateThen(activity) {
+            AodService.instance?.holdScreenAwake()
             openNotificationNow(activity, n)
             activity.finish()
         }
@@ -882,6 +883,7 @@ fun unlock(activity: Activity) {
         activity.finish()
     } else {
         authenticateThen(activity) {
+            AodService.instance?.holdScreenAwake()
             goHome(activity)
             activity.finish()
         }

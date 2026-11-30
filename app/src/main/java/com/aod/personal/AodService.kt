@@ -188,6 +188,26 @@ class AodService : Service() {
         }
     }
 
+    private var openWake: PowerManager.WakeLock? = null
+
+    /**
+     * After you deliberately open something from the AOD (a message, the weather, the calendar, the clock to Home) the screen
+     * must stay on while it appears. Otherwise the phone can switch the screen off again within a few seconds (it counts
+     * from your last touch on the AOD), which looks like the app opening and then closing, with the AOD coming back.
+     */
+    fun holdScreenAwake(ms: Long = 20_000) {
+        try {
+            openWake?.let { if (it.isHeld) it.release() }
+            @Suppress("DEPRECATION")
+            val w = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ON_AFTER_RELEASE, "aod:open")
+            w.acquire(ms)
+            openWake = w
+            AodLog.add("Screen held on for ${ms / 1000} s while the thing you opened appears")
+        } catch (e: Exception) {
+            AodLog.add("Could not hold the screen on: ${e.message}")
+        }
+    }
+
     private val unlockReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
             AodLog.add("USER_PRESENT (phone unlocked)")
@@ -199,10 +219,14 @@ class AodService : Service() {
             AodState.suppressRelaunchUntil = 0
             if (n != null) {
                 // Triple-tapped an icon or its text: take the user to that app.
-                if (now - AodState.pendingAt < 60_000) openNotificationNow(this@AodService, n)
+                if (now - AodState.pendingAt < 60_000) {
+                    holdScreenAwake()
+                    openNotificationNow(this@AodService, n)
+                }
             } else if (pi != null) {
                 // Triple-tapped the calendar line: take the user to that appointment.
                 if (now - AodState.pendingAt < 60_000) {
+                    holdScreenAwake()
                     try {
                         startActivity(pi.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     } catch (e: Exception) {
@@ -213,6 +237,7 @@ class AodService : Service() {
                 // Triple-tapped the clock: take the user to the home screen, never back into the AOD.
                 AodState.wantHomeUntil = 0
                 AodLog.add("Going to the home screen")
+                holdScreenAwake()
                 goHome(this@AodService)
             }
         }
@@ -315,6 +340,7 @@ class AodService : Service() {
         running = false
         if (instance === this) instance = null
         watchProximity(false)
+        try { openWake?.let { if (it.isHeld) it.release() } } catch (e: Exception) {}
         AodState.pocketSleeping = false
         Prefs.pocketSleepAt = 0L
         AodLog.add("service destroyed")
