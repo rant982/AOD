@@ -231,12 +231,18 @@ class AodActivity : ComponentActivity(), SensorEventListener {
      * still keeps the display and touch panel running (and in a pocket the touch panel is being pressed all the time).
      */
     private fun maybePocketSleep() {
-        if (preview || !Prefs.pocketSleep || !Prefs.hideCovered || nearSince == 0L || !near) return
+        if (preview || !near || nearSince == 0L) return
         val now = System.currentTimeMillis()
         if (now - nearSince < 8_000) return
-        if (now - AodState.lastFullScreenAt < 120_000) return
-        if (getSystemService(android.media.AudioManager::class.java).mode != android.media.AudioManager.MODE_NORMAL) return
-        if (AodService.instance?.beginPocketSleep() == true) nearSince = 0L
+        // Covered for 8 s or more: say why it isn't going to sleep, if it isn't (once a minute at most).
+        fun why(r: String) = AodLog.limited("pocketwhy", 60_000, "Pocket sleep: covered for ${(now - nearSince) / 1000} s but not sleeping: $r")
+        if (!Prefs.pocketSleep) return why("the setting is off")
+        if (!Prefs.hideCovered) return why("'Go black when face-down or in pocket' is off")
+        if (now - AodState.lastFullScreenAt < 120_000) return why("a call or alarm notification arrived in the last 2 minutes")
+        val mode = getSystemService(android.media.AudioManager::class.java).mode
+        if (mode != android.media.AudioManager.MODE_NORMAL) return why("the phone's audio mode is $mode (a call or voice app is active)")
+        val svc = AodService.instance ?: return why("the AOD service isn't ready")
+        if (svc.beginPocketSleep()) nearSince = 0L
     }
 
     private fun isCharging(): Boolean = try {

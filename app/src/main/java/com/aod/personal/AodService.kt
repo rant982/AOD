@@ -67,7 +67,12 @@ class AodService : Service() {
     /** Called by the AOD when the phone has been covered for a while. Switches the screen off and starts watching for it to be uncovered. */
     fun beginPocketSleep(): Boolean {
         val now = System.currentTimeMillis()
-        if (!Prefs.pocketSleep || now < AodState.pocketBlockedUntil || AodState.pocketSleeping) return false
+        if (!Prefs.pocketSleep) return false
+        if (AodState.pocketSleeping) return false
+        if (now < AodState.pocketBlockedUntil) {
+            AodLog.limited("pocketblocked", 60_000, "Pocket sleep paused for another ${(AodState.pocketBlockedUntil - now) / 1000} s")
+            return false
+        }
         if (LockHelperService.instance == null) {
             AodState.pocketBlockedUntil = now + 30 * 60_000L
             AodState.log("Pocket sleep not possible: the Lock helper (accessibility) isn't running.")
