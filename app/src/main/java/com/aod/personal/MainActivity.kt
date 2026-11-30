@@ -405,7 +405,7 @@ private fun SettingsScreen() {
         item { SwitchRow("Next calendar event", Prefs.showCalendar) { Prefs.showCalendar = it } }
         item {
             var cs by remember { mutableIntStateOf(Prefs.calendarStyle) }
-            Chips("Calendar line", listOf("Headline (tap for detail)", "Always full detail"), cs) { cs = it; Prefs.calendarStyle = it }
+            Chips("Calendar line", listOf("Time and title (tap for diary and end time)", "Always full detail"), cs) { cs = it; Prefs.calendarStyle = it }
         }
         item { SwitchRow("Music now playing", Prefs.showMusic) { Prefs.showMusic = it } }
 

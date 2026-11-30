@@ -460,13 +460,14 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
 
                     // Swipe the next appointment away, or triple-tap it to open it in the calendar.
                     "CALENDAR" -> event?.takeIf { Prefs.showCalendar }?.let { ev ->
-                        // Headline "Appointment"; tap once for whose diary it is, the start and end times and the title.
+                        // Collapsed: the start time and title. Tap once for whose diary it is and the start and end times.
                         val timeFmt = SimpleDateFormat(if (Prefs.use24h) "HH:mm" else "h:mm a", Locale.getDefault())
                         val open = calExpanded || Prefs.calendarStyle == 1
                         val span = if (ev.begin <= now) "Now until ${timeFmt.format(Date(ev.end))}" else "${timeFmt.format(Date(ev.begin))} \u2013 ${timeFmt.format(Date(ev.end))}"
+                        val startText = if (ev.begin <= now) "Now" else timeFmt.format(Date(ev.begin))
                         val head = if (ev.calendar.isNotBlank()) "${ev.calendar} \u00B7 $span" else span
                         Line(
-                            if (open) "\uD83D\uDCC5 $head\n${ev.title}" else "\uD83D\uDCC5 Appointment \u25BE", infoC, 14,
+                            if (open) "\uD83D\uDCC5 $head\n${ev.title}" else "\uD83D\uDCC5 $startText  ${ev.title}", infoC, 14,
                             Modifier
                                 .swipeAway {
                                     CalendarRepo.dismiss(ev)
