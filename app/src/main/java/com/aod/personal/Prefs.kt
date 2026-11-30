@@ -143,6 +143,11 @@ object Prefs {
         get() = sp.getStringSet("dismissedEvents", emptySet())!!.toSet()
         set(v) = sp.edit().putStringSet("dismissedEvents", v).apply()
 
+    /** Snoozed appointments, as "eventId|begin|snoozedUntilMillis". */
+    var snoozedEvents: Set<String>
+        get() = sp.getStringSet("snoozedEvents", emptySet())!!.toSet()
+        set(v) = sp.edit().putStringSet("snoozedEvents", v).apply()
+
     /** Notifications hidden for good, stored as "package|title". */
     var muted: Set<String>
         get() = sp.getStringSet("muted", emptySet())!!.toSet()

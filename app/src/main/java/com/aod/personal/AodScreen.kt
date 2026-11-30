@@ -191,10 +191,13 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
         }
     }
     var event by remember { mutableStateOf<CalEvent?>(null) }
-    LaunchedEffect(Unit) {
+    var calTick by remember { mutableIntStateOf(0) } // bump to look at the calendar again straight away
+    LaunchedEffect(calTick) {
         while (Prefs.showCalendar) {
             event = withContext(Dispatchers.IO) { CalendarRepo.next(ctx) }
-            delay(10 * 60_000L)
+            // Look again when a snooze ends, otherwise every 10 minutes.
+            val wake = CalendarRepo.nextSnoozeEnd()
+            delay(if (wake != null) (wake - System.currentTimeMillis() + 500).coerceIn(1_000L, 10 * 60_000L) else 10 * 60_000L)
         }
     }
 
@@ -469,11 +472,34 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                         Line(
                             if (open) "\uD83D\uDCC5 $head\n${ev.title}" else "\uD83D\uDCC5 ${if (ev.calendar.isNotBlank()) ev.calendar + " \u00B7 " else ""}$startText  ${ev.title}", infoC, 14,
                             Modifier
-                                .swipeAway {
+                                // Swipe right: remove it. Swipe left: snooze it until 10 minutes before it starts.
+                                .swipeAway(onLeft = {
+                                    val nowMs = System.currentTimeMillis()
+                                    val tenBefore = ev.begin - 10 * 60_000L
+                                    val until = if (tenBefore > nowMs) tenBefore else ev.begin
+                                    if (until > nowMs) {
+                                        CalendarRepo.snooze(ev, until)
+                                        event = null
+                                        calExpanded = false
+                                        calTick++
+                                        undo = UndoInfo(
+                                            if (tenBefore > nowMs) "Snoozed until ${timeFmt.format(Date(until))}, 10 minutes before" else "Snoozed until it starts at ${timeFmt.format(Date(until))}"
+                                        ) {
+                                            CalendarRepo.unsnooze(ev)
+                                            calTick++
+                                        }
+                                    } else {
+                                        // Already under way: nothing to snooze to, so remove it.
+                                        CalendarRepo.dismiss(ev)
+                                        event = null
+                                        calExpanded = false
+                                        calTick++
+                                    }
+                                }) {
                                     CalendarRepo.dismiss(ev)
                                     event = null
                                     calExpanded = false
-                                    scope.launch { event = withContext(Dispatchers.IO) { CalendarRepo.next(ctx) } }
+                                    calTick++
                                 }
                                 .tapOrTriple(
                                     onTap = { calExpanded = !calExpanded },
@@ -931,8 +957,9 @@ fun appVersion(c: Context): String =
     }
 
 /** Drag sideways past about 100dp and let go to dismiss. Short drags spring back. */
-private fun Modifier.swipeAway(onDismiss: () -> Unit): Modifier = composed {
+private fun Modifier.swipeAway(onLeft: (() -> Unit)? = null, onDismiss: () -> Unit): Modifier = composed {
     val dismiss by rememberUpdatedState(onDismiss)
+    val left by rememberUpdatedState(onLeft)
     var dx by remember { mutableFloatStateOf(0f) }
     val threshold = with(LocalDensity.current) { 100.dp.toPx() }
     this
@@ -940,7 +967,10 @@ private fun Modifier.swipeAway(onDismiss: () -> Unit): Modifier = composed {
         .pointerInput(Unit) {
             detectHorizontalDragGestures(
                 onDragEnd = {
-                    if (abs(dx) > threshold) dismiss()
+                    if (abs(dx) > threshold) {
+                        val l = left
+                        if (dx < 0 && l != null) l() else dismiss()
+                    }
                     dx = 0f
                 },
                 onDragCancel = { dx = 0f },

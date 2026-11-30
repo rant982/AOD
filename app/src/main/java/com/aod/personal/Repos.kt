@@ -43,6 +43,25 @@ object CalendarRepo {
         Prefs.dismissedEvents = Prefs.dismissedEvents.filter { (it.substringAfter('|').toLongOrNull() ?: 0L) > cutoff }.toSet() + key(e.id, e.begin)
     }
 
+    /** Hides this appointment until [until]; then it comes back by itself. */
+    fun snooze(e: CalEvent, until: Long) {
+        val now = System.currentTimeMillis()
+        Prefs.snoozedEvents = Prefs.snoozedEvents.filter { (it.substringAfterLast('|').toLongOrNull() ?: 0L) > now && !it.startsWith("${e.id}|${e.begin}|") }.toSet() + "${e.id}|${e.begin}|$until"
+    }
+
+    fun unsnooze(e: CalEvent) {
+        Prefs.snoozedEvents = Prefs.snoozedEvents.filterNot { it.startsWith("${e.id}|${e.begin}|") }.toSet()
+    }
+
+    private fun snoozedUntil(id: Long, begin: Long): Long =
+        Prefs.snoozedEvents.firstOrNull { it.startsWith("$id|$begin|") }?.substringAfterLast('|')?.toLongOrNull() ?: 0L
+
+    /** When the earliest running snooze ends (so the AOD can look again then), or null. */
+    fun nextSnoozeEnd(): Long? {
+        val now = System.currentTimeMillis()
+        return Prefs.snoozedEvents.mapNotNull { it.substringAfterLast('|').toLongOrNull() }.filter { it > now }.minOrNull()
+    }
+
     /** Opens the appointment itself in the calendar app. */
     fun viewIntent(e: CalEvent): android.content.Intent =
         android.content.Intent(android.content.Intent.ACTION_VIEW)
@@ -72,6 +91,8 @@ object CalendarRepo {
                     val end = c.getLong(2)
                     if (end <= now) continue
                     if (key(c.getLong(4), c.getLong(1)) in dismissed) continue
+                    // The next appointment is snoozed: show no appointment at all until the snooze ends.
+                    if (snoozedUntil(c.getLong(4), c.getLong(1)) > now) break
                     result = CalEvent(c.getString(0) ?: "(no title)", c.getLong(1), end, c.getLong(4), niceCalendarName(c.getString(5), c.getString(6)))
                     break
                 }
