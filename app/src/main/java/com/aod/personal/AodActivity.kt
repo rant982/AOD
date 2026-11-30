@@ -232,18 +232,25 @@ class AodActivity : ComponentActivity(), SensorEventListener {
      * still keeps the display and touch panel running (and in a pocket the touch panel is being pressed all the time).
      */
     private fun maybePocketSleep() {
-        if (preview || !near || nearSince == 0L) return
+        if (preview) return
         val now = System.currentTimeMillis()
-        if (now - nearSince < 8_000) return
-        // Covered for 8 s or more: say why it isn't going to sleep, if it isn't (once a minute at most).
-        fun why(r: String) = AodLog.limited("pocketwhy", 60_000, "Pocket sleep: covered for ${(now - nearSince) / 1000} s but not sleeping: $r")
+        // Two ways to know it's in a pocket or bag: the proximity sensor covered for 8 s, or (when the sensor misses it)
+        // dark for 15 s, held upright and not charging.
+        val nearOk = near && nearSince != 0L && now - nearSince >= 8_000
+        val darkOk = Prefs.darkPocket && lux in 0f..3f && darkSince != 0L && now - darkSince >= 15_000 && upright && !isCharging()
+        if (!nearOk && !darkOk) return
+        // Say why it isn't going to sleep, if it isn't (once a minute at most).
+        fun why(r: String) = AodLog.limited("pocketwhy", 60_000, "Pocket sleep: looks like a pocket (${if (nearOk) "sensor covered" else "dark and upright"}) but not sleeping: $r")
         if (!Prefs.pocketSleep) return why("the setting is off")
         if (!Prefs.hideCovered) return why("'Go black when face-down or in pocket' is off")
         if (now - AodState.lastFullScreenAt < 120_000) return why("a call or alarm notification arrived in the last 2 minutes")
         val mode = getSystemService(android.media.AudioManager::class.java).mode
         if (mode != android.media.AudioManager.MODE_NORMAL) return why("the phone's audio mode is $mode (a call or voice app is active)")
         val svc = AodService.instance ?: return why("the AOD service isn't ready")
-        if (svc.beginPocketSleep()) nearSince = 0L
+        if (svc.beginPocketSleep(byLight = !nearOk)) {
+            nearSince = 0L
+            darkSince = 0L
+        }
     }
 
     private fun isCharging(): Boolean = try {

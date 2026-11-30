@@ -189,6 +189,8 @@ object Prefs {
     var pocketSleep by B("pocketSleep", true)
     /** When pocket sleep began (0 = not sleeping), so a restarted app still knows the screen was switched off on purpose. */
     var pocketSleepAt by L("pocketSleepAt", 0L)
+    /** The current pocket sleep was triggered by darkness (not the proximity sensor), so it wakes on light instead. */
+    var pocketByLight by B("pocketByLight", false)
 
     /** Ignore every touch while covered, just after being uncovered, when rubbed by fabric, or with more than one finger. */
     var pocketGuard by B("pocketGuard", true)

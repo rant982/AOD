@@ -37,8 +37,20 @@ class AodService : Service() {
     }
 
     // ---- Pocket sleep ----------------------------------------------------------------------------------------------
+    private val lightListener = object : SensorEventListener {
+        override fun onSensorChanged(e: SensorEvent) {
+            if (!Prefs.pocketByLight) return
+            handler.removeCallbacks(uncoveredRun)
+            // Out of the pocket: bright for 1.5 s in a row.
+            if (e.values[0] >= 10f) handler.postDelayed(uncoveredRun, 1500)
+        }
+
+        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+    }
+
     private val proxListener = object : SensorEventListener {
         override fun onSensorChanged(e: SensorEvent) {
+            if (Prefs.pocketByLight) return // sleeping because of darkness: wake on light, not on the proximity sensor
             val near = e.values[0] < minOf(5f, e.sensor.maximumRange)
             handler.removeCallbacks(uncoveredRun)
             // Uncovered for 1.5 s in a row (so a flicker in a pocket doesn't wake it).
@@ -53,19 +65,23 @@ class AodService : Service() {
     private fun watchProximity(on: Boolean) {
         val sm = getSystemService(SensorManager::class.java)
         if (on && !watchingProx) {
-            sm.getDefaultSensor(Sensor.TYPE_PROXIMITY)?.let {
-                sm.registerListener(proxListener, it, SensorManager.SENSOR_DELAY_NORMAL)
-                watchingProx = true
+            if (Prefs.pocketByLight) {
+                // The wake-up version of the light sensor keeps reporting while the screen and processor sleep.
+                sm.getDefaultSensor(Sensor.TYPE_LIGHT, true)?.let { sm.registerListener(lightListener, it, SensorManager.SENSOR_DELAY_NORMAL) }
+            } else {
+                sm.getDefaultSensor(Sensor.TYPE_PROXIMITY)?.let { sm.registerListener(proxListener, it, SensorManager.SENSOR_DELAY_NORMAL) }
             }
+            watchingProx = true
         } else if (!on && watchingProx) {
             sm.unregisterListener(proxListener)
+            sm.unregisterListener(lightListener)
             watchingProx = false
             handler.removeCallbacks(uncoveredRun)
         }
     }
 
     /** Called by the AOD when the phone has been covered for a while. Switches the screen off and starts watching for it to be uncovered. */
-    fun beginPocketSleep(): Boolean {
+    fun beginPocketSleep(byLight: Boolean = false): Boolean {
         val now = System.currentTimeMillis()
         if (!Prefs.pocketSleep) return false
         if (AodState.pocketSleeping) return false
@@ -87,12 +103,19 @@ class AodService : Service() {
             AodState.log("Pocket sleep paused for 10 minutes: it kept switching on and off.")
             return false
         }
-        if (getSystemService(SensorManager::class.java).getDefaultSensor(Sensor.TYPE_PROXIMITY) == null) return false
+        val sm = getSystemService(SensorManager::class.java)
+        if (byLight && sm.getDefaultSensor(Sensor.TYPE_LIGHT, true) == null) {
+            AodState.pocketBlockedUntil = now + 30 * 60_000L
+            AodState.log("Pocket sleep by darkness not possible: this phone has no wake-up light sensor.")
+            return false
+        }
+        if (!byLight && sm.getDefaultSensor(Sensor.TYPE_PROXIMITY) == null) return false
+        Prefs.pocketByLight = byLight
         AodState.pocketSleeping = true
         Prefs.pocketSleepAt = now
         Prefs.aodHeartbeat = 0
         watchProximity(true)
-        AodState.log("Pocket sleep: covered for a while, so the screen is being switched off. It comes back when uncovered.")
+        AodState.log("Pocket sleep: ${if (byLight) "dark and upright" else "covered"} for a while, so the screen is being switched off. It comes back when ${if (byLight) "it is light again" else "uncovered"}.")
         lockPhone(this)
         // If the screen didn't actually go off, give up on this (and don't try again for 30 minutes).
         handler.postDelayed({
