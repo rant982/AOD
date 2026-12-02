@@ -237,6 +237,17 @@ private fun SettingsScreen() {
                         style = MaterialTheme.typography.bodySmall
                     )
                     Text(remember(tick) { AodMeter.summary(ctx) }, style = MaterialTheme.typography.bodySmall)
+                    val pocketLines = remember(tick) { AodLog.read().lines().filter { it.contains("Pocket sleep") } }
+                    Text(
+                        remember(tick) {
+                            val starts = pocketLines.count { it.contains("being switched off") }
+                            val wakes = pocketLines.count { it.contains("Pocket sleep over") }
+                            val notes = pocketLines.filter { it.contains("not sleeping") || it.contains("not possible") || it.contains("paused") }
+                            "Pocket sleep (in the log): $starts sleeps, $wakes wake-ups" +
+                                if (notes.isNotEmpty()) ". Last time it didn't sleep: " + notes.last().substringAfter("  ").take(140) else ""
+                        },
+                        style = MaterialTheme.typography.bodySmall
+                    )
                     Text("Pixel shift: ${AodState.shiftNote}", style = MaterialTheme.typography.bodySmall)
                     Text("Night mode: ${if (isNightNow(ctx)) "ON (Do Not Disturb is on, within night hours)" else if (isDndOn(ctx)) "off (Do Not Disturb is on, but it's outside the night hours)" else "off (Do Not Disturb is off)"}", style = MaterialTheme.typography.bodySmall)
                     Text(
@@ -523,6 +534,13 @@ private fun SettingsScreen() {
                         val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, AodLog.read())
                         ctx.startActivity(Intent.createChooser(send, "Share event log"))
                     }) { Text("Share") }
+                    OutlinedButton({
+                        val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
+                        // Only the pocket-sleep and screen on/off lines, so a whole day fits in one message.
+                        val keep = AodLog.read().lines().filter { l -> listOf("Pocket sleep", "SCREEN_OFF", "SCREEN_ON", "covered=", "battery:", "Screen off", "service started", "process started", "PREVIOUS PROCESS").any { l.contains(it) } }
+                        cm.setPrimaryClip(android.content.ClipData.newPlainText("AOD pocket log", keep.takeLast(300).joinToString("\n")))
+                        android.widget.Toast.makeText(ctx, "Copied ${keep.takeLast(300).size} pocket-sleep and screen lines", android.widget.Toast.LENGTH_SHORT).show()
+                    }) { Text("Copy pocket lines") }
                     OutlinedButton({ tick++ }) { Text("Refresh") }
                     OutlinedButton({
                         AodLog.clear()
