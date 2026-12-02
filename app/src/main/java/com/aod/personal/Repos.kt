@@ -128,6 +128,7 @@ object WeatherRepo {
             Prefs.wHi = daily?.optJSONArray("temperature_2m_max")?.optDouble(0)?.toFloat() ?: -999f
             Prefs.wLo = daily?.optJSONArray("temperature_2m_min")?.optDouble(0)?.toFloat() ?: -999f
             Prefs.wTime = System.currentTimeMillis()
+            resolvePlace(ctx, lat, lon)
             cached()
         } catch (e: Exception) {
             cached()
@@ -182,13 +183,56 @@ object WeatherRepo {
     fun location(ctx: Context): Pair<Double, Double>? {
         val la = Prefs.lat.trim().toDoubleOrNull()
         val lo = Prefs.lon.trim().toDoubleOrNull()
-        if (la != null && lo != null) return la to lo
+        if (la != null && lo != null) return la to lo // a place typed in Settings overrides the phone's location
         if (ctx.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) return null
         val lm = ctx.getSystemService(Context.LOCATION_SERVICE) as LocationManager
         return try {
-            lm.getProviders(true).mapNotNull { lm.getLastKnownLocation(it) }.maxByOrNull { it.time }?.let { it.latitude to it.longitude }
+            val last = lm.getProviders(true).mapNotNull { lm.getLastKnownLocation(it) }.maxByOrNull { it.time }
+            // A position more than 30 minutes old may be where you were, not where you are: ask for a fresh one.
+            val stale = last == null || System.currentTimeMillis() - last.time > 30 * 60_000L
+            val fresh = if (stale) freshFix(lm) else null
+            (fresh ?: last)?.let { it.latitude to it.longitude }
         } catch (e: SecurityException) {
             null
+        }
+    }
+
+    private fun freshFix(lm: LocationManager): android.location.Location? {
+        if (android.os.Build.VERSION.SDK_INT < 30) return null
+        return try {
+            val provider = listOf(LocationManager.NETWORK_PROVIDER, LocationManager.FUSED_PROVIDER, LocationManager.GPS_PROVIDER)
+                .firstOrNull { lm.isProviderEnabled(it) } ?: return null
+            val latch = java.util.concurrent.CountDownLatch(1)
+            var out: android.location.Location? = null
+            lm.getCurrentLocation(provider, null, java.util.concurrent.Executors.newSingleThreadExecutor()) { l ->
+                out = l
+                latch.countDown()
+            }
+            latch.await(6, java.util.concurrent.TimeUnit.SECONDS)
+            out
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** Names the place ("Hatfield") for the forecast, again only when you've moved more than 3 km since it was last named. */
+    @Suppress("DEPRECATION")
+    private fun resolvePlace(ctx: Context, lat: Double, lon: Double) {
+        try {
+            val prev = Prefs.wPlaceAt.split(",").mapNotNull { it.toDoubleOrNull() }
+            if (Prefs.wPlace.isNotBlank() && prev.size == 2) {
+                val d = FloatArray(1)
+                android.location.Location.distanceBetween(prev[0], prev[1], lat, lon, d)
+                if (d[0] < 3000f) return
+            }
+            if (!android.location.Geocoder.isPresent()) return
+            val a = android.location.Geocoder(ctx, java.util.Locale.getDefault()).getFromLocation(lat, lon, 1)?.firstOrNull() ?: return
+            val name = a.locality ?: a.subLocality ?: a.subAdminArea ?: a.adminArea
+            if (!name.isNullOrBlank()) {
+                Prefs.wPlace = name
+                Prefs.wPlaceAt = "$lat,$lon"
+            }
+        } catch (e: Exception) {
         }
     }
 

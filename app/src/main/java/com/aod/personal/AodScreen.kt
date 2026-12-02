@@ -180,7 +180,7 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
     var showFull by remember { mutableStateOf<String?>(null) } // key of the notification whose whole text is showing
     LaunchedEffect(weatherExpanded) {
         if (weatherExpanded) {
-            delay(10_000)
+            delay(15_000)
             weatherExpanded = false
         }
     }
@@ -405,7 +405,21 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
             // Battery current (like the Ampere app) and charging type, re-read every minute.
             val bat = remember(now, battery) { batteryInfo(ctx) }
             val batteryText = if (Prefs.showBattery && battery.first >= 0) batteryLine(battery.first, battery.second, bat, Prefs.showMilliamps, batteryExpanded) else null
-            val weatherText = weather?.takeIf { Prefs.showWeather }?.let { WeatherRepo.format(it, Prefs.fahrenheit, if (weatherExpanded) 2 else Prefs.weatherStyle) }
+            val weatherText = weather?.takeIf { Prefs.showWeather }?.let { wx ->
+                val base = WeatherRepo.format(wx, Prefs.fahrenheit, if (weatherExpanded) 2 else Prefs.weatherStyle)
+                if (!weatherExpanded) base else {
+                    // Expanded: where, the forecast, and when it was last updated (it is refreshed the moment you tap).
+                    val at = Prefs.wTime
+                    val updated = when {
+                        weatherStatus.contains("updating") -> "\u21BB updating\u2026"
+                        weatherStatus.contains("couldn't") -> "couldn't update; showing the forecast from ${SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(at))}"
+                        at > 0 && System.currentTimeMillis() - at < 90_000 -> "\u2713 Updated just now"
+                        at > 0 -> "Updated ${SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(at))}"
+                        else -> ""
+                    }
+                    (if (Prefs.wPlace.isNotBlank()) "\uD83D\uDCCD ${Prefs.wPlace}\n" else "") + base + (if (updated.isNotEmpty()) "\n$updated" else "")
+                }
+            }
 
             // Reading a long message: the weather, battery, calendar and music lines step aside so everything still fits on screen.
             val reading = showFull != null && showFull == expanded
@@ -455,12 +469,13 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
 
                     "WEATHER" -> weatherText?.let { w ->
                         Line(
-                            w + weatherStatus, infoC, 16,
+                            if (weatherExpanded) w else w + weatherStatus, infoC, 16,
                             Modifier
                                 .onTapOnly {
                                     if (!weatherExpanded) {
                                         weatherExpanded = true
-                                        if (System.currentTimeMillis() - Prefs.wTime > 2 * 60_000L) refreshWeather()
+                                        // Refresh the moment you tap (not more than every 20 s), so the forecast is the latest.
+                                        if (System.currentTimeMillis() - Prefs.wTime > 20_000L) refreshWeather()
                                     } else {
                                         weatherExpanded = false
                                         activity?.let { act -> openWeather(act) }

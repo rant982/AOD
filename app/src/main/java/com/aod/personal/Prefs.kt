@@ -166,6 +166,9 @@ object Prefs {
     var wFeels by F("wFeels", -999f)
     var wHi by F("wHi", -999f)
     var wLo by F("wLo", -999f)
+    /** The place name for the forecast (from the phone's location) and where it was looked up, "lat,lon". */
+    var wPlace by S("wPlace", "")
+    var wPlaceAt by S("wPlaceAt", "")
 
     var blockGap by F("blockGap", 8f) // dp between items on the AOD
     var shiftAmount by I("shiftAmount", 1) // 0 small, 1 medium, 2 large
