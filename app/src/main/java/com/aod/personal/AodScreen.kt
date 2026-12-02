@@ -594,7 +594,9 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                                 val txt = listOf(n.title, n.text).filter { it.isNotBlank() }.joinToString(": ")
                                 // Tap an open message once to read all of it (and again to fold it back up).
                                 val fullTxt = listOf(n.title, n.full).filter { it.isNotBlank() }.joinToString(": ")
-                                val hasMore = n.full.isNotBlank() && n.full.trim() != n.text.trim() && fullTxt.length > txt.length
+                                // More to read: the app sent a longer version, or what we show is simply cut off by the 3-line preview.
+                                var cut by remember(n.key) { mutableStateOf(false) }
+                                val hasMore = (n.full.isNotBlank() && n.full.trim() != n.text.trim() && fullTxt.length > txt.length) || cut
                                 val all = open && showFull == n.key && hasMore
                                 val scroll = rememberScrollState()
                                 // A long message gets a window about a third of the screen tall and scrolls inside it.
@@ -603,6 +605,7 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                                     "${n.app} · ${if (all) fullTxt else txt}" + if (open && hasMore && !all) " ▾" else "",
                                     color = dim.copy(alpha = if (open) 0.9f else 0.55f), fontSize = if (open) 15.sp else 13.sp,
                                     maxLines = if (all) Int.MAX_VALUE else if (open) 3 else 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+                                    onTextLayout = { if (!all && open) cut = it.hasVisualOverflow },
                                     modifier = (if (all) Modifier.heightIn(max = maxMsgH).verticalScroll(scroll) else Modifier)
                                         .swipeAway {
                                             // Clears this one; the next alert from the same app (if any) comes up.
