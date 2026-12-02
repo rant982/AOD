@@ -49,6 +49,10 @@ class NotifService : NotificationListenerService() {
             }
         }
 
+        fun mediaPlayPause() { instance?.playPause() }
+        fun mediaStop() { instance?.stopPlayer() }
+        fun mediaSeek(deltaMs: Long) { instance?.seekBy(deltaMs) }
+
         fun dismiss(key: String) {
             try {
                 instance?.cancelNotification(key)
@@ -233,11 +237,49 @@ class NotifService : NotificationListenerService() {
         updateMedia()
     }
 
+    /** The player to show and control: whatever is playing, else whatever is paused (so a paused podcast can be resumed). */
+    private fun currentController(): MediaController? =
+        watched.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
+            ?: watched.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PAUSED }
+
     private fun updateMedia() {
-        val c = watched.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
+        val c = currentController()
         val md = c?.metadata
         val title = md?.getString(MediaMetadata.METADATA_KEY_TITLE)
         NotifRepo.media.value = if (c == null || title.isNullOrBlank()) null
-        else MediaInfo(title, md.getString(MediaMetadata.METADATA_KEY_ARTIST).orEmpty())
+        else MediaInfo(title, md.getString(MediaMetadata.METADATA_KEY_ARTIST).orEmpty(), c.playbackState?.state == PlaybackState.STATE_PLAYING)
+    }
+
+    /** Pause if playing, play if paused. */
+    fun playPause() {
+        val c = currentController() ?: return
+        if (c.playbackState?.state == PlaybackState.STATE_PLAYING) c.transportControls.pause() else c.transportControls.play()
+        AodLog.add("media: play/pause (${c.packageName})")
+    }
+
+    fun stopPlayer() {
+        val c = currentController() ?: return
+        c.transportControls.stop()
+        AodLog.add("media: stop (${c.packageName})")
+    }
+
+    /** Jump [deltaMs] back (negative) or forward from where the player is now. Uses the player's own skip if it can't seek. */
+    fun seekBy(deltaMs: Long) {
+        val c = currentController() ?: return
+        val st = c.playbackState ?: return
+        val pos = if (st.position < 0) -1L
+        else if (st.state == PlaybackState.STATE_PLAYING) st.position + ((android.os.SystemClock.elapsedRealtime() - st.lastPositionUpdateTime) * st.playbackSpeed).toLong()
+        else st.position
+        if (pos >= 0 && st.actions and PlaybackState.ACTION_SEEK_TO != 0L) {
+            val dur = c.metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
+            var target = (pos + deltaMs).coerceAtLeast(0L)
+            if (dur > 0) target = target.coerceAtMost(dur)
+            c.transportControls.seekTo(target)
+            AodLog.add("media: seek ${deltaMs / 1000} s (${c.packageName})")
+        } else if (deltaMs > 0 && st.actions and PlaybackState.ACTION_FAST_FORWARD != 0L) {
+            c.transportControls.fastForward()
+        } else if (deltaMs < 0 && st.actions and PlaybackState.ACTION_REWIND != 0L) {
+            c.transportControls.rewind()
+        } else AodLog.add("media: this player can't jump (${c.packageName})")
     }
 }

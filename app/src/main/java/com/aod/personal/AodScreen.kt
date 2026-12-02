@@ -162,6 +162,15 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
     // Weather: tap once = full detail and a fresh forecast; tap again (within 10 seconds) = open the forecast.
     var weatherExpanded by remember { mutableStateOf(false) }
     var calExpanded by remember { mutableStateOf(false) }
+    // Media controls appear when you tap the song title, and tuck themselves away again after 6 seconds without a press.
+    var mediaControls by remember { mutableStateOf(false) }
+    var mediaTick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(mediaControls, mediaTick) {
+        if (mediaControls) {
+            delay(6_000)
+            mediaControls = false
+        }
+    }
     var batteryExpanded by remember { mutableStateOf(false) }
     var replying by remember { mutableStateOf<String?>(null) } // key of the notification being replied to
     var replyText by remember { mutableStateOf("") }
@@ -511,7 +520,21 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                     }
 
                     "MUSIC" -> media?.takeIf { Prefs.showMusic }?.let {
-                        Line("♪ ${it.title}" + if (it.artist.isNotBlank()) " – ${it.artist}" else "", infoC, 14)
+                        Line(
+                            (if (it.playing) "\u266A " else "\u23F8 ") + it.title + if (it.artist.isNotBlank()) " \u2013 ${it.artist}" else "", infoC, 14,
+                            Modifier.onTapOnly { mediaControls = !mediaControls }.padding(vertical = 4.dp)
+                        )
+                        // Back 15 s, pause or play, stop, forward 15 s. Only after you've tapped the title, and (like every touch)
+                        // never while the pocket guard says the phone is covered.
+                        if (mediaControls) FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            HideChip("15 s", infoC, "\u23EA") { NotifService.mediaSeek(-15_000); mediaTick++ }
+                            HideChip(if (it.playing) "Pause" else "Play", infoC, if (it.playing) "\u23F8" else "\u25B6") { NotifService.mediaPlayPause(); mediaTick++ }
+                            HideChip("Stop", infoC, "\u23F9") { NotifService.mediaStop(); mediaControls = false }
+                            HideChip("15 s", infoC, "\u23E9") { NotifService.mediaSeek(15_000); mediaTick++ }
+                        }
                     }
 
                     "NOTIFS" -> if (Prefs.showNotifs && notifs.isNotEmpty()) {
