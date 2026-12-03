@@ -41,8 +41,8 @@ class AodService : Service() {
         override fun onSensorChanged(e: SensorEvent) {
             if (!Prefs.pocketByLight) return
             handler.removeCallbacks(uncoveredRun)
-            // Out of the pocket: bright for 1.5 s in a row.
-            if (e.values[0] >= 10f) handler.postDelayed(uncoveredRun, 1500)
+            // Out of the pocket: clearly bright (30 lux or more) for 3 s in a row, so the phone's own screen light can't wake it.
+            if (e.values[0] >= 30f) handler.postDelayed(uncoveredRun, 3000)
         }
 
         override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
@@ -85,6 +85,7 @@ class AodService : Service() {
         val now = System.currentTimeMillis()
         if (!Prefs.pocketSleep) return false
         if (AodState.pocketSleeping) return false
+        if (now - AodState.lastPocketWake < 45_000) return false // just woken: give it 45 s before sleeping again
         if (now < AodState.pocketBlockedUntil) {
             AodLog.limited("pocketblocked", 60_000, "Pocket sleep paused for another ${(AodState.pocketBlockedUntil - now) / 1000} s")
             return false
@@ -132,6 +133,7 @@ class AodService : Service() {
         if (!AodState.pocketSleeping && Prefs.pocketSleepAt == 0L) return
         AodState.pocketSleeping = false
         Prefs.pocketSleepAt = 0L
+        AodState.lastPocketWake = System.currentTimeMillis()
         watchProximity(false)
         AodState.log("Pocket sleep over ($why)." + if (relaunch) " Bringing the AOD back." else "")
         if (relaunch && !AodState.showing) handler.post { launch(true) }

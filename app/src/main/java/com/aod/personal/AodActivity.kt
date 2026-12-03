@@ -41,6 +41,7 @@ object AodState {
     /** Pocket sleep: the screen was switched off on purpose because the phone is covered. Don't bring the AOD back until uncovered. */
     @Volatile var pocketSleeping = false
     @Volatile var pocketBlockedUntil = 0L
+    @Volatile var lastPocketWake = 0L
     val sleepTimes = mutableListOf<Long>()
 
     /** True while pocket sleep is on, including after the app was restarted (remembered for up to 6 hours). */
@@ -133,6 +134,13 @@ class AodActivity : ComponentActivity(), SensorEventListener {
     private var down = false
     private var proxSeen = false
     private var nearSince = 0L
+    private var accZ = 0f
+    private val applyAccel = Runnable {
+        // Hysteresis: once face-down, only count as face-up again past -5.5, so a phone resting near the edge doesn't flicker.
+        down = if (down) accZ < -5.5f else accZ < -7f
+        upright = Math.abs(accZ) < 6.5f
+        updateCovered()
+    }
     private var lux = -1f
     private var darkSince = 0L
     private var upright = false
@@ -266,7 +274,7 @@ class AodActivity : ComponentActivity(), SensorEventListener {
             upright && !isCharging()
         val c = Prefs.hideCovered && ((hasProx && !proxSeen) || near || down || darkPocket)
         if (c != covered) {
-            AodLog.add("covered=$c near=$near faceDown=$down darkPocket=$darkPocket lux=$lux upright=$upright proxSeen=$proxSeen")
+            AodLog.limited("covered", 3000, "covered=$c near=$near faceDown=$down darkPocket=$darkPocket lux=$lux upright=$upright proxSeen=$proxSeen")
             if (!c) uncoveredAt = System.currentTimeMillis()
         }
         covered = c
@@ -505,9 +513,12 @@ class AodActivity : ComponentActivity(), SensorEventListener {
                 proxSeen = true
             }
             Sensor.TYPE_ACCELEROMETER -> {
-                // Hysteresis: once face-down, only count as face-up again past -5.5, so a phone resting near the edge doesn't flicker.
-                down = if (down) e.values[2] < -5.5f else e.values[2] < -7f
-                upright = Math.abs(e.values[2]) < 6.5f
+                // The sensor delivers its readings in batches, so a burst arrives at once. Act on the last one only (after 150 ms)
+                // instead of flicking covered/uncovered for every reading in the burst.
+                accZ = e.values[2]
+                handler.removeCallbacks(applyAccel)
+                handler.postDelayed(applyAccel, 150)
+                return
             }
             Sensor.TYPE_LIGHT -> {
                 lux = e.values[0]
