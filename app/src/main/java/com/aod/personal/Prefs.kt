@@ -126,7 +126,7 @@ object Prefs {
     /** Ask the screen for its lowest refresh rate while the AOD is up (the clock changes once a minute). */
     var lowRefresh by B("lowRefresh", true)
     /** By day the idle AOD is drawn at this share of full brightness; 1 = no dimming. A touch brightens it for a while. */
-    var dayDim by F("dayDim", 0.5f)
+    var dayDim by F("dayDim", 0.35f)
     /** The build whose release notes were last shown, so they pop up once after an update. */
     var lastSeenBuild by I("lastSeenBuild", 0)
     /** Your own one-tap reply starters, comma separated; shown beside the phone's suggested replies. */
