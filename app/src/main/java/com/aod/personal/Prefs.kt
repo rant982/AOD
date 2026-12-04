@@ -201,6 +201,8 @@ object Prefs {
     var pocketSleepAt by L("pocketSleepAt", 0L)
     /** The current pocket sleep was triggered by darkness (not the proximity sensor), so it wakes on light instead. */
     var pocketByLight by B("pocketByLight", false)
+    /** This phone has no light sensor that works while it sleeps, so darkness can't be used to wake it: only the proximity sensor is used. */
+    var noWakeLight by B("noWakeLight", false)
 
     /** Ignore every touch while covered, just after being uncovered, when rubbed by fabric, or with more than one finger. */
     var pocketGuard by B("pocketGuard", true)

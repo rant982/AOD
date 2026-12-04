@@ -106,8 +106,9 @@ class AodService : Service() {
         }
         val sm = getSystemService(SensorManager::class.java)
         if (byLight && sm.getDefaultSensor(Sensor.TYPE_LIGHT, true) == null) {
-            AodState.pocketBlockedUntil = now + 30 * 60_000L
-            AodState.log("Pocket sleep by darkness not possible: this phone has no wake-up light sensor.")
+            // Only the darkness route is impossible here; the proximity sensor route keeps working.
+            Prefs.noWakeLight = true
+            AodState.log("Pocket sleep by darkness is not possible on this phone (no wake-up light sensor); using the proximity sensor only.")
             return false
         }
         if (!byLight && sm.getDefaultSensor(Sensor.TYPE_PROXIMITY) == null) return false

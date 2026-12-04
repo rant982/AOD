@@ -1070,7 +1070,8 @@ fun batteryInfo(ctx: Context): BatInfo {
         Int.MIN_VALUE
     }
     // Most phones report microamps; a few report milliamps. Real currents never reach 20,000 mA.
-    val magnitude = if (raw == Int.MIN_VALUE) null else abs(if (abs(raw.toLong()) >= 20_000L) raw / 1000 else raw)
+    val magnitude = (if (raw == Int.MIN_VALUE) null else abs(if (abs(raw.toLong()) >= 20_000L) raw / 1000 else raw))
+        ?.takeIf { it <= 12_000 } // readings like +19000 mA on a full wireless charger are glitches
     // Phones disagree about the sign of that number (some report charging as negative), so the direction comes from the
     // battery status instead: + while charging, - on battery, like the Ampere app.
     val status = i?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1

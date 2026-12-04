@@ -245,15 +245,16 @@ class AodActivity : ComponentActivity(), SensorEventListener {
         // Two ways to know it's in a pocket or bag: the proximity sensor covered for 8 s, or (when the sensor misses it)
         // dark for 15 s, held upright and not charging.
         val nearOk = near && nearSince != 0L && now - nearSince >= 8_000
-        val darkOk = Prefs.darkPocket && lux in 0f..3f && darkSince != 0L && now - darkSince >= 15_000 && upright && !isCharging()
+        val darkOk = Prefs.darkPocket && !Prefs.noWakeLight && lux in 0f..3f && darkSince != 0L && now - darkSince >= 15_000 && upright && !isCharging()
         if (!nearOk && !darkOk) return
         // Say why it isn't going to sleep, if it isn't (once a minute at most).
         fun why(r: String) = AodLog.limited("pocketwhy", 60_000, "Pocket sleep: looks like a pocket (${if (nearOk) "sensor covered" else "dark and upright"}) but not sleeping: $r")
         if (!Prefs.pocketSleep) return why("the setting is off")
         if (!Prefs.hideCovered) return why("'Go black when face-down or in pocket' is off")
-        if (now - AodState.lastFullScreenAt < 120_000) return why("a call or alarm notification arrived in the last 2 minutes")
+        if (now - AodState.lastFullScreenAt < 20_000) return why("a call or alarm notification arrived in the last 20 seconds")
+        // Only a ringing phone blocks it. During a call (on a headset, say) with the phone in a pocket, the screen should be off too.
         val mode = getSystemService(android.media.AudioManager::class.java).mode
-        if (mode != android.media.AudioManager.MODE_NORMAL) return why("the phone's audio mode is $mode (a call or voice app is active)")
+        if (mode == android.media.AudioManager.MODE_RINGTONE) return why("the phone is ringing")
         val svc = AodService.instance ?: return why("the AOD service isn't ready")
         if (svc.beginPocketSleep(byLight = !nearOk)) {
             nearSince = 0L
