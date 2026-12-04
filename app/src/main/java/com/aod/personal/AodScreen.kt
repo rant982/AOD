@@ -706,6 +706,23 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                                             }
                                         }
                                     }
+                                    n.archive?.let { a ->
+                                        HideChip("Archive", dim, "\uD83D\uDCE5") {
+                                            val ok = try {
+                                                a.actionIntent.send()
+                                                true
+                                            } catch (e: Exception) {
+                                                AodLog.add("archive failed: ${e.message}")
+                                                false
+                                            }
+                                            AodLog.add("archive pkg=${n.pkg} sent=$ok")
+                                            if (ok) {
+                                                val next = same.firstOrNull { x -> x.key != n.key }?.key
+                                                NotifService.dismiss(n.key)
+                                                expanded = next
+                                            }
+                                        }
+                                    }
                                     // A plain button for the same thing as double-tapping the message: unlock, then open it in its app.
                                     HideChip("Open", dim, "\u2197") { activity?.let { a -> openNotification(a, n) } }
                                     if (same.size > 1) {
