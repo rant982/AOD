@@ -15,6 +15,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 data class NotifItem(val key: String, val pkg: String, val app: String, val title: String, val text: String, val icon: Bitmap?, val intent: PendingIntent?, val color: Int = 0, val appIcon: Bitmap? = null, val full: String = "", val reply: android.app.Notification.Action? = null, val suggestions: List<String> = emptyList(), val markRead: android.app.Notification.Action? = null, val archive: android.app.Notification.Action? = null)
+/** A reader or player that shows its controls only as notification buttons (no media session), e.g. a text-to-speech app. */
+data class PlayerNotif(val key: String, val pkg: String, val app: String, val title: String, val actions: List<Pair<String, PendingIntent>>)
 data class MediaInfo(val title: String, val artist: String, val playing: Boolean = true)
 data class Weather(val tempC: Float, val code: Int, val feelsC: Float? = null, val hiC: Float? = null, val loC: Float? = null)
 data class CalEvent(val title: String, val begin: Long, val end: Long, val id: Long = 0, val calendar: String = "")
@@ -22,6 +24,7 @@ data class CalEvent(val title: String, val begin: Long, val end: Long, val id: L
 object NotifRepo {
     val items = MutableStateFlow<List<NotifItem>>(emptyList())
     val media = MutableStateFlow<MediaInfo?>(null)
+    val players = MutableStateFlow<List<PlayerNotif>>(emptyList())
     /** Emits the package name of each genuinely new notification (for edge lighting and the icon flash). */
     val events = MutableSharedFlow<String>(extraBufferCapacity = 4)
 }

@@ -164,11 +164,14 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
     var calExpanded by remember { mutableStateOf(false) }
     // Media controls appear when you tap the song title, and tuck themselves away again after 6 seconds without a press.
     var mediaControls by remember { mutableStateOf(false) }
+    var readerControls by remember { mutableStateOf(false) }
+    val players by NotifRepo.players.collectAsState()
     var mediaTick by remember { mutableIntStateOf(0) }
-    LaunchedEffect(mediaControls, mediaTick) {
-        if (mediaControls) {
+    LaunchedEffect(mediaControls, readerControls, mediaTick) {
+        if (mediaControls || readerControls) {
             delay(6_000)
             mediaControls = false
+            readerControls = false
         }
     }
     var batteryExpanded by remember { mutableStateOf(false) }
@@ -534,7 +537,7 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                         )
                     }
 
-                    "MUSIC" -> media?.takeIf { Prefs.showMusic }?.let {
+                    "MUSIC" -> { media?.takeIf { Prefs.showMusic }?.let {
                         Line(
                             (if (it.playing) "\u266A " else "\u23F8 ") + it.title + if (it.artist.isNotBlank()) " \u2013 ${it.artist}" else "", infoC, 14,
                             Modifier.onTapOnly { mediaControls = !mediaControls }.padding(vertical = 4.dp)
@@ -550,6 +553,30 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                             HideChip("Stop", infoC, "\u23F9") { NotifService.mediaStop(); mediaControls = false }
                             HideChip("15 s", infoC, "\u23E9") { NotifService.mediaSeek(15_000); mediaTick++ }
                         }
+                    }
+                    // A reader or player with no media session (e.g. a text-to-speech app): its own buttons, after one tap on the line.
+                    if (Prefs.showMusic && media == null) players.firstOrNull()?.let { pl ->
+                        Line(
+                            "\uD83D\uDD0A ${pl.app}" + if (pl.title.isNotBlank()) ": ${pl.title}" else "", infoC, 14,
+                            Modifier.onTapOnly { readerControls = !readerControls }.padding(vertical = 4.dp)
+                        )
+                        if (readerControls) FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            pl.actions.forEach { (label, pi) ->
+                                HideChip(label, infoC, "\u25B8") {
+                                    try {
+                                        pi.send()
+                                    } catch (e: Exception) {
+                                        AodLog.add("player button failed: ${e.message}")
+                                    }
+                                    AodLog.add("player button \"$label\" (${pl.pkg})")
+                                    mediaTick++
+                                }
+                            }
+                        }
+                    }
                     }
 
                     "NOTIFS" -> if (Prefs.showNotifs && notifs.isNotEmpty()) {

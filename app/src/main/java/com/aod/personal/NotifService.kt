@@ -231,8 +231,37 @@ class NotifService : NotificationListenerService() {
             )
         }
         NotifRepo.items.value = list
+        NotifRepo.players.value = findPlayers()
         val fresh = if (emit) list.firstOrNull { n -> old.none { it.key == n.key } } else null
         if (fresh != null) NotifRepo.events.tryEmit(fresh.pkg)
+    }
+
+    private val controlWords = Regex("(?i)pause|play|resume|stop|forward|rewind|back|next|prev|skip|fast|seek|speak|close")
+
+    /** Notifications that are really a reader or player (buttons like Pause / Stop / Next) but have no media session. */
+    private fun findPlayers(): List<PlayerNotif> = try {
+        activeNotifications.orEmpty().mapNotNull { sbn ->
+            if (sbn.packageName == packageName) return@mapNotNull null
+            val n = sbn.notification
+            if (n.extras.get(Notification.EXTRA_MEDIA_SESSION) != null) return@mapNotNull null // the media line handles these
+            val all = n.actions?.filter { it.actionIntent != null && it.remoteInputs == null }.orEmpty()
+            if (all.isNotEmpty() && n.flags and Notification.FLAG_ONGOING_EVENT != 0) {
+                // For diagnosis: what buttons do ongoing notifications offer? (once per app per 5 minutes)
+                AodLog.limited("actions-${sbn.packageName}", 300_000, "ongoing ${sbn.packageName} buttons: " + all.joinToString { "\"${it.title}\"" })
+            }
+            val acts = all.filter { !it.title.isNullOrBlank() && controlWords.containsMatchIn(it.title) }
+            if (acts.size < 2) return@mapNotNull null
+            val ex = n.extras
+            val title = ex.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty().ifBlank { ex.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty() }
+            val app = try {
+                packageManager.getApplicationLabel(packageManager.getApplicationInfo(sbn.packageName, 0)).toString()
+            } catch (e: Exception) {
+                sbn.packageName
+            }
+            PlayerNotif(sbn.key, sbn.packageName, app, title, acts.map { it.title.toString() to it.actionIntent })
+        }
+    } catch (e: Exception) {
+        emptyList()
     }
 
     private fun watch(list: List<MediaController>) {
