@@ -178,8 +178,6 @@ object Prefs {
 
     /** Taps needed on the clock / an icon / a calendar line to leave the AOD: 2 or 3. */
     var openTaps by I("openTaps", 2)
-    /** After unlocking from the AOD with the clock: 0 = the home screen, 1 = the app you were in before. */
-    var afterUnlock by I("afterUnlock", 0)
     var powerOff by B("powerOff", false)
 
     /** At night, also lower the phone's own brightness so a lock-screen flash between AOD runs is dim. */

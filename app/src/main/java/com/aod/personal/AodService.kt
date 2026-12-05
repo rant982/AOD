@@ -154,7 +154,6 @@ class AodService : Service() {
             }
             if (i.action != Intent.ACTION_SCREEN_OFF) return
             AodLog.add("SCREEN_OFF $state")
-            AodState.finishCover("the screen went off")
             if (AodState.pocketSleeping) {
                 // We switched the screen off on purpose (pocket sleep). Close the AOD and leave the screen off.
                 AodState.finish()
@@ -215,49 +214,44 @@ class AodService : Service() {
     private val unlockReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
             AodLog.add("USER_PRESENT (phone unlocked)")
-            // If the unlock cover is up it does the work itself, at the moment it is in front (see BridgeActivity).
-            if (AodState.bridge?.get() != null) return
-            afterUnlock(viaCover = false)
-        }
-    }
-
-    /** What you asked for from the AOD, now that the phone is unlocked: a message, an appointment, Home, or nothing (back to the app you were in). */
-    fun afterUnlock(viaCover: Boolean) {
-        val now = System.currentTimeMillis()
-        val n = AodState.pendingOpen
-        AodState.pendingOpen = null
-        val pi = AodState.pendingIntent
-        AodState.pendingIntent = null
-        AodState.suppressRelaunchUntil = 0
-        // With the cover in front, go straight away. Without it, wait for the unlock animation (see below).
-        val wait = if (viaCover) 0L else 700L
-        if (n != null) {
-            if (now - AodState.pendingAt < 60_000) {
+            val now = System.currentTimeMillis()
+            val n = AodState.pendingOpen
+            AodState.pendingOpen = null
+            val pi = AodState.pendingIntent
+            AodState.pendingIntent = null
+            AodState.suppressRelaunchUntil = 0
+            if (n != null) {
+                // Triple-tapped an icon or its text: take the user to that app.
+                if (now - AodState.pendingAt < 60_000) {
+                    holdScreenAwake()
+                    // Wait for the unlock animation to finish before opening the app. Opened at the very instant of unlocking,
+                    // the app can be pushed straight back by the phone's own "return to where you were" step (it looks like
+                    // the app opening and then closing a moment later).
+                    handler.postDelayed({
+                        AodLog.add("Opening the message you chose (${n.pkg}), 0.7 s after unlocking")
+                        openNotificationNow(this@AodService, n)
+                    }, 700)
+                }
+            } else if (pi != null) {
+                // Triple-tapped the calendar line: take the user to that appointment.
+                if (now - AodState.pendingAt < 60_000) {
+                    holdScreenAwake()
+                    handler.postDelayed({
+                        AodLog.add("Opening the appointment you chose, 0.7 s after unlocking")
+                        try {
+                            startActivity(pi.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        } catch (e: Exception) {
+                            AodLog.add("Could not open the calendar: ${e.message}")
+                        }
+                    }, 700)
+                }
+            } else if (now < AodState.wantHomeUntil) {
+                // Triple-tapped the clock: take the user to the home screen, never back into the AOD.
+                AodState.wantHomeUntil = 0
+                AodLog.add("Going to the home screen")
                 holdScreenAwake()
-                handler.postDelayed({
-                    AodLog.add("Opening the message you chose (${n.pkg})")
-                    openNotificationNow(this@AodService, n)
-                }, wait)
+                goHome(this@AodService)
             }
-        } else if (pi != null) {
-            if (now - AodState.pendingAt < 60_000) {
-                holdScreenAwake()
-                handler.postDelayed({
-                    AodLog.add("Opening the appointment you chose")
-                    try {
-                        startActivity(pi.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                    } catch (e: Exception) {
-                        AodLog.add("Could not open the calendar: ${e.message}")
-                    }
-                }, wait)
-            }
-        } else if (now < AodState.wantHomeUntil) {
-            AodState.wantHomeUntil = 0
-            AodLog.add("Going to the home screen")
-            holdScreenAwake()
-            goHome(this@AodService)
-        } else {
-            AodLog.add("Back to the app you were in (nothing to open)")
         }
     }
 

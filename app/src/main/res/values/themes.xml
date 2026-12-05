@@ -4,9 +4,4 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
-    <!-- The black cover shown while you unlock: no animations, so nothing flashes. -->
-    <style name="Theme.Bridge" parent="Theme.Aod">
-        <item name="android:windowAnimationStyle">@null</item>
-        <item name="android:windowDisablePreview">true</item>
-    </style>
 </resources>
