@@ -961,16 +961,14 @@ fun unlock(activity: Activity) {
         return
     }
     if (km.isKeyguardLocked) {
-        // Heading into the phone: land on Home after unlocking, and keep the AOD from coming back meanwhile.
-        val until = System.currentTimeMillis() + 30_000
-        AodState.wantHomeUntil = until
-        AodState.suppressRelaunchUntil = until
+        // Heading into the phone: after unlocking, the phone shows the app you were in (nothing is opened over it), and
+        // the AOD is kept from coming back meanwhile.
+        AodState.suppressRelaunchUntil = System.currentTimeMillis() + 30_000
         activity.finish()
     } else {
         authenticateThen(activity) {
             AodService.instance?.holdScreenAwake()
-            goHome(activity)
-            activity.finish()
+            activity.finish() // back to the app you were in
         }
     }
 }

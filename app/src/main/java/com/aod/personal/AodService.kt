@@ -224,33 +224,25 @@ class AodService : Service() {
                 // Triple-tapped an icon or its text: take the user to that app.
                 if (now - AodState.pendingAt < 60_000) {
                     holdScreenAwake()
-                    // Wait for the unlock animation to finish before opening the app. Opened at the very instant of unlocking,
-                    // the app can be pushed straight back by the phone's own "return to where you were" step (it looks like
-                    // the app opening and then closing a moment later).
-                    handler.postDelayed({
-                        AodLog.add("Opening the message you chose (${n.pkg}), 0.7 s after unlocking")
-                        openNotificationNow(this@AodService, n)
-                    }, 700)
+                    // Open it straight away: waiting only left the app you were in on screen for longer before it was replaced.
+                    AodLog.add("Opening the message you chose (${n.pkg}) at the unlock")
+                    openNotificationNow(this@AodService, n)
                 }
             } else if (pi != null) {
                 // Triple-tapped the calendar line: take the user to that appointment.
                 if (now - AodState.pendingAt < 60_000) {
                     holdScreenAwake()
-                    handler.postDelayed({
-                        AodLog.add("Opening the appointment you chose, 0.7 s after unlocking")
-                        try {
-                            startActivity(pi.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                        } catch (e: Exception) {
-                            AodLog.add("Could not open the calendar: ${e.message}")
-                        }
-                    }, 700)
+                    AodLog.add("Opening the appointment you chose at the unlock")
+                    try {
+                        startActivity(pi.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    } catch (e: Exception) {
+                        AodLog.add("Could not open the calendar: ${e.message}")
+                    }
                 }
-            } else if (now < AodState.wantHomeUntil) {
-                // Triple-tapped the clock: take the user to the home screen, never back into the AOD.
-                AodState.wantHomeUntil = 0
-                AodLog.add("Going to the home screen")
+            } else {
+                // Triple-tapped the clock: nothing is opened. You land in the app you were in, never in the AOD.
+                AodLog.add("Back to the app you were in (nothing was chosen to open)")
                 holdScreenAwake()
-                goHome(this@AodService)
             }
         }
     }
