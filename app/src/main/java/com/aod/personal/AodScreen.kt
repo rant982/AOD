@@ -906,6 +906,7 @@ private fun openIntentAfterUnlock(activity: Activity, intent: Intent, what: Stri
             AodState.pendingIntent = intent
             AodState.pendingAt = System.currentTimeMillis()
             AodState.suppressRelaunchUntil = System.currentTimeMillis() + 30_000
+            AodState.startCover(activity)
             activity.finish()
         }
         else -> authenticateThen(activity) { start() }
@@ -924,6 +925,7 @@ private fun openNotification(activity: Activity, n: NotifItem) {
             AodState.pendingOpen = n
             AodState.pendingAt = System.currentTimeMillis()
             AodState.suppressRelaunchUntil = System.currentTimeMillis() + 30_000
+            AodState.startCover(activity)
             activity.finish()
         }
         else -> authenticateThen(activity) {
@@ -963,8 +965,9 @@ fun unlock(activity: Activity) {
     if (km.isKeyguardLocked) {
         // Heading into the phone: land on Home after unlocking, and keep the AOD from coming back meanwhile.
         val until = System.currentTimeMillis() + 30_000
-        AodState.wantHomeUntil = until
+        if (Prefs.afterUnlock == 0) AodState.wantHomeUntil = until // otherwise: back to the app you were in
         AodState.suppressRelaunchUntil = until
+        AodState.startCover(activity)
         activity.finish()
     } else {
         authenticateThen(activity) {

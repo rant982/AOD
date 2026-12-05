@@ -53,6 +53,21 @@ object AodState {
 
     /** Set when the user triple-taps to go into the phone: land on Home after unlocking, and don't bring the AOD back meanwhile. */
     @Volatile var wantHomeUntil = 0L
+
+    /** The black unlock cover, while it is up. */
+    @Volatile var bridge: WeakReference<BridgeActivity>? = null
+
+    fun startCover(ctx: Context) {
+        try {
+            ctx.startActivity(Intent(ctx, BridgeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        } catch (e: Exception) {
+            AodLog.add("Could not put up the unlock cover: ${e.message}")
+        }
+    }
+
+    fun finishCover(why: String) {
+        bridge?.get()?.close(why)
+    }
     @Volatile var suppressRelaunchUntil = 0L
 
     /** Last call/alarm/full-screen notification: never fight those for the screen. */
