@@ -181,6 +181,7 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
     LaunchedEffect(replyNote) { if (replyNote != null) { delay(4_000); replyNote = null } }
     LaunchedEffect(covered) { if (covered) { replying = null; replyText = "" } } // never leave a half-typed reply in a pocket
     var showFull by remember { mutableStateOf<String?>(null) } // key of the notification whose whole text is showing
+    var muting by remember { mutableStateOf<String?>(null) } // key of the notification whose "mute for how long" choices are showing
     LaunchedEffect(weatherExpanded) {
         if (weatherExpanded) {
             delay(15_000)
@@ -694,7 +695,13 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                                 // One-tap reply starters under an open message: the phone's suggested replies, then yours. Tapping one only
                                 // fills the reply box; nothing is sent until you press and hold "Hold to send".
                                 if (open && !replyingNow && n.reply != null && Prefs.allowReply) {
-                                    val quick = (n.suggestions + Prefs.quickReplies.split(",").map { it.trim() }.filter { it.isNotEmpty() }).distinct().take(8)
+                                    // Replies that fit this message: the phone's own suggestions, then Google's on-device model, then simple
+                                    // rules. Your own quick replies only fill in when nothing fits (so a photo isn't offered "On my way").
+                                    var ctxReplies by remember(n.key, n.text) { mutableStateOf<List<String>>(emptyList()) }
+                                    LaunchedEffect(n.key, n.text) { ctxReplies = SmartReplies.suggest(n) }
+                                    val contextual = (n.suggestions + ctxReplies).distinct().take(4)
+                                    val custom = Prefs.quickReplies.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+                                    val quick = (if (contextual.size >= 2) contextual else contextual + custom).distinct().take(6)
                                     FlowRow(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                                         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -759,6 +766,7 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                                         }
                                         HideChip("Next ($pos/${same.size})", dim, "›") { expanded = same[pos % same.size].key }
                                     }
+                                    HideChip("Mute\u2026", dim, "\uD83D\uDD15") { muting = if (muting == n.key) null else n.key }
                                     HideChip("Never this app", dim) {
                                         Prefs.blocked = Prefs.blocked + n.pkg
                                         NotifService.refreshNow()
@@ -775,6 +783,25 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                                         undo = UndoInfo("Hidden: this notification") {
                                             Prefs.muted = Prefs.muted - "${n.pkg}|${n.title}"
                                             NotifService.refreshNow()
+                                        }
+                                    }
+                                }
+                                // "Mute for how long": hides this conversation (same sender or chat) from the AOD for a while; it is not muted in the app itself.
+                                if (open && !replyingNow && muting == n.key) FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    listOf("15 min" to 15L, "1 hour" to 60L, "8 hours" to 480L, "1 day" to 1440L, "1 week" to 10080L).forEach { (label, mins) ->
+                                        HideChip(label, dim, "\uD83D\uDD15") {
+                                            Prefs.muteFor(n.pkg, n.title, mins * 60_000L)
+                                            NotifService.refreshNow()
+                                            NotifService.refreshAt(mins * 60_000L)
+                                            muting = null
+                                            expanded = heldPosition(notifs.filter { x -> x.pkg == n.pkg && x.title != n.title }.ifEmpty { notifs.filter { x -> x.pkg == n.pkg } }, n)
+                                            undo = UndoInfo("Muted ${n.title.ifBlank { n.app }} on the AOD for $label") {
+                                                Prefs.unmute(n.pkg, n.title)
+                                                NotifService.refreshNow()
+                                            }
                                         }
                                     }
                                 }

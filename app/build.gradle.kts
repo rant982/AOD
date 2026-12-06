@@ -50,4 +50,6 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.9.0")
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    // On-device suggested replies (English), so what is offered fits the message. Nothing leaves the phone.
+    implementation("com.google.mlkit:smart-reply:17.0.4")
 }

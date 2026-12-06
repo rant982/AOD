@@ -37,6 +37,12 @@ class NotifService : NotificationListenerService() {
 
         /** Clears a notification from the phone (same as swiping it away in the shade). */
         /** Re-applies the hide rules straight away. */
+        /** Look again after [delayMs] (when a timed mute ends). */
+        fun refreshAt(delayMs: Long) {
+            val svc = instance ?: return
+            svc.refreshHandler.postDelayed({ svc.refresh(false) }, delayMs.coerceAtLeast(500L))
+        }
+
         fun refreshNow() {
             instance?.refresh(false)
         }
@@ -188,6 +194,7 @@ class NotifService : NotificationListenerService() {
             sbn.packageName != packageName &&
                 sbn.packageName !in blocked &&
                 "${sbn.packageName}|${n.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()}" !in muted &&
+                !Prefs.mutedNow(sbn.packageName, n.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()) &&
                 n.flags and Notification.FLAG_GROUP_SUMMARY == 0 &&
                 n.flags and Notification.FLAG_ONGOING_EVENT == 0 &&
                 n.category != Notification.CATEGORY_TRANSPORT

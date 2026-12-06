@@ -139,6 +139,28 @@ object Prefs {
         set(v) = sp.edit().putStringSet("blocked", v).apply()
 
     /** Calendar events swiped away on the AOD, as "eventId|beginMillis". Old ones are pruned automatically. */
+    /** Alerts muted for a while: "pkg|title<SOH>untilMillis". */
+    var timedMutes: Set<String>
+        get() = sp.getStringSet("timedMutes", emptySet())!!.toSet()
+        set(v) = sp.edit().putStringSet("timedMutes", v).apply()
+
+    fun muteFor(pkg: String, title: String, ms: Long) {
+        val now = System.currentTimeMillis()
+        val id = "$pkg|$title\u0001"
+        timedMutes = timedMutes.filter { (it.substringAfter('\u0001').toLongOrNull() ?: 0L) > now && !it.startsWith(id) }.toSet() + (id + (now + ms))
+    }
+
+    fun unmute(pkg: String, title: String) {
+        val id = "$pkg|$title\u0001"
+        timedMutes = timedMutes.filterNot { it.startsWith(id) }.toSet()
+    }
+
+    fun mutedNow(pkg: String, title: String): Boolean {
+        val id = "$pkg|$title\u0001"
+        val now = System.currentTimeMillis()
+        return timedMutes.any { it.startsWith(id) && (it.substringAfter('\u0001').toLongOrNull() ?: 0L) > now }
+    }
+
     var dismissedEvents: Set<String>
         get() = sp.getStringSet("dismissedEvents", emptySet())!!.toSet()
         set(v) = sp.edit().putStringSet("dismissedEvents", v).apply()
