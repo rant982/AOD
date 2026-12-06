@@ -651,7 +651,7 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                                     modifier = (if (all) Modifier.heightIn(max = maxMsgH).verticalScroll(scroll) else Modifier)
                                         .swipeAway {
                                             // Clears this one; the next alert from the same app (if any) comes up.
-                                            val next = notifs.firstOrNull { x -> x.pkg == n.pkg && x.key != n.key }?.key
+                                            val next = heldPosition(notifs.filter { x -> x.pkg == n.pkg }, n)
                                             NotifService.dismiss(n.key)
                                             if (expanded == n.key) expanded = next
                                         }
@@ -682,7 +682,7 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                                                 AodLog.add("mark as read after reply failed: ${e.message}")
                                             }
                                             NotifService.dismiss(n.key)
-                                            expanded = notifs.firstOrNull { x -> x.pkg == n.pkg && x.key != n.key }?.key
+                                            expanded = heldPosition(notifs.filter { x -> x.pkg == n.pkg }, n)
                                             uiScope.launch {
                                                 delay(1_500); NotifService.dismiss(n.key) // one quick re-clear only, so a new message isn't caught by it
                                             }
@@ -712,7 +712,7 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                                     val same = notifs.filter { x -> x.pkg == n.pkg }
                                     val pos = same.indexOfFirst { x -> x.key == n.key } + 1
                                     HideChip("Clear this", dim, primary = true) {
-                                        val next = same.firstOrNull { x -> x.key != n.key }?.key
+                                        val next = heldPosition(same, n)
                                         NotifService.dismiss(n.key)
                                         expanded = next
                                     }
@@ -727,7 +727,7 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                                             }
                                             AodLog.add("mark as read pkg=${n.pkg} sent=$ok")
                                             if (ok) {
-                                                val next = same.firstOrNull { x -> x.key != n.key }?.key
+                                                val next = heldPosition(same, n)
                                                 NotifService.dismiss(n.key)
                                                 expanded = next
                                             }
@@ -744,7 +744,7 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                                             }
                                             AodLog.add("archive pkg=${n.pkg} sent=$ok")
                                             if (ok) {
-                                                val next = same.firstOrNull { x -> x.key != n.key }?.key
+                                                val next = heldPosition(same, n)
                                                 NotifService.dismiss(n.key)
                                                 expanded = next
                                             }
@@ -1223,4 +1223,16 @@ private fun ReplyBox(text: String, onText: (String) -> Unit, color: Color, accen
             }
         }
     }
+}
+
+
+/**
+ * After clearing, archiving or marking one of several alerts from the same app: show the one that now sits in the same place
+ * in the list (the next one along), instead of jumping back to the first. At the end of the list, the last one.
+ */
+private fun heldPosition(sameApp: List<NotifItem>, n: NotifItem): String? {
+    val at = sameApp.indexOfFirst { it.key == n.key }
+    val rest = sameApp.filter { it.key != n.key }
+    if (rest.isEmpty()) return null
+    return rest[(if (at < 0) 0 else at).coerceAtMost(rest.size - 1)].key
 }
