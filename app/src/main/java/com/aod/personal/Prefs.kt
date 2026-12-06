@@ -138,7 +138,6 @@ object Prefs {
         get() = sp.getStringSet("blocked", emptySet())!!.toSet()
         set(v) = sp.edit().putStringSet("blocked", v).apply()
 
-    /** Calendar events swiped away on the AOD, as "eventId|beginMillis". Old ones are pruned automatically. */
     /** Alerts muted for a while: "pkg|title<SOH>untilMillis". */
     var timedMutes: Set<String>
         get() = sp.getStringSet("timedMutes", emptySet())!!.toSet()
@@ -161,6 +160,7 @@ object Prefs {
         return timedMutes.any { it.startsWith(id) && (it.substringAfter('\u0001').toLongOrNull() ?: 0L) > now }
     }
 
+    /** Calendar events swiped away on the AOD, as "eventId|beginMillis". Old ones are pruned automatically. */
     var dismissedEvents: Set<String>
         get() = sp.getStringSet("dismissedEvents", emptySet())!!.toSet()
         set(v) = sp.edit().putStringSet("dismissedEvents", v).apply()
