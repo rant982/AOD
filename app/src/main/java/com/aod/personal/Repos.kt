@@ -29,12 +29,10 @@ object NotifRepo {
     val events = MutableSharedFlow<String>(extraBufferCapacity = 4)
 }
 
-/** Whose diary: the calendar's own name, or the owner's account with the e-mail ending dropped ("belinda.smith@x.com" becomes "Belinda Smith"). */
+/** Whose diary: the calendar's own name, or the owner's account. */
 fun niceCalendarName(display: String?, owner: String?): String {
     val raw = (display?.takeIf { it.isNotBlank() } ?: owner).orEmpty().trim()
-    if (!raw.contains('@')) return raw
-    return raw.substringBefore('@').replace('.', ' ').replace('_', ' ').split(' ').filter { it.isNotEmpty() }
-        .joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }
+    return raw // an account name is shown in full ("grant@shapps.com"), so two of your diaries can't both read "Grant"
 }
 
 object CalendarRepo {
@@ -85,7 +83,8 @@ object CalendarRepo {
                     CalendarContract.Instances.TITLE, CalendarContract.Instances.BEGIN, CalendarContract.Instances.END, CalendarContract.Instances.ALL_DAY,
                     CalendarContract.Instances.EVENT_ID, CalendarContract.Instances.CALENDAR_DISPLAY_NAME, CalendarContract.Instances.OWNER_ACCOUNT
                 ),
-                null, null, "begin ASC"
+                // Only diaries you have switched on, and never an appointment you have declined.
+                "${CalendarContract.Instances.VISIBLE} = 1 AND ${CalendarContract.Instances.SELF_ATTENDEE_STATUS} != ${CalendarContract.Attendees.ATTENDEE_STATUS_DECLINED}", null, "begin ASC"
             )?.use { c ->
                 var result: CalEvent? = null
                 val dismissed = Prefs.dismissedEvents
