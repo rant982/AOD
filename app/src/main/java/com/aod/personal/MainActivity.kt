@@ -141,6 +141,10 @@ private fun SettingsScreen() {
 
     var enabled by remember { mutableStateOf(Prefs.enabled) }
     var showBlocked by remember { mutableStateOf(false) }
+    var statusOpen by remember { mutableStateOf(false) }
+    var showLog by remember { mutableStateOf(false) }
+    var openSec by remember { mutableStateOf<String?>(if (ready) null else "Setup checks") }
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     var showWeatherApp by remember { mutableStateOf(false) }
 
     // Never leave the AOD switched on if setup has broken (e.g. a permission revoked).
@@ -204,7 +208,11 @@ private fun SettingsScreen() {
         }
     }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val sections = (if (ready) listOf<String>() else listOf("Setup checks")) + listOf("Clock", "Screen order", "Logo", "Info lines", "Notifications", "Behaviour", "Diagnostics") + (if (ready) listOf("Setup checks") else listOf())
+    // Items before the first section: title, status, updates, enable, lock test, preview, jump menu, sticky preview.
+    val prelude = 8
+    LaunchedEffect(openSec) { openSec?.let { listState.animateScrollToItem(prelude + sections.indexOf(it)) } }
+    LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("My AOD", style = MaterialTheme.typography.headlineMedium)
@@ -218,10 +226,15 @@ private fun SettingsScreen() {
                 running -> Triple(Color(0xFF1F3D2B), "✅ All required checks passed", "AOD is running. Switch the screen off and it should appear. Use the lock test below to confirm.")
                 else -> Triple(Color(0xFF5A4A16), "⚠️ Enabled, but the service isn't running", "Switch Enable off and on again.")
             }
-            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = bg)) {
+            Card(Modifier.fillMaxWidth().clickable { statusOpen = !statusOpen }, colors = CardDefaults.cardColors(containerColor = bg)) {
                 Column(Modifier.padding(16.dp)) {
-                    Text(head, style = MaterialTheme.typography.titleMedium)
-                    Text(body, style = MaterialTheme.typography.bodyMedium)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(head, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                        Text(if (statusOpen) "Hide details \u25B4" else "Details \u25BE", style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (!(ready && enabled && running)) Text(body, style = MaterialTheme.typography.bodyMedium)
+                    if (!statusOpen && ready && todo0(checks) > 0) Text("\u26A0\uFE0F ${todo0(checks)} recommended item${if (todo0(checks) == 1) "" else "s"} still to do", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
+                    if (statusOpen) {
                     val todo = checks.count { !it.ok && it.level == 1 }
                     if (ready && todo > 0) Text(
                         "⚠️ $todo recommended item${if (todo == 1) "" else "s"} still to do. See the setup checks at the bottom.",
@@ -262,6 +275,7 @@ private fun SettingsScreen() {
                             ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}")))
                         }) { Text("App settings") }
                     }
+                    }
                 }
             }
         }
@@ -294,269 +308,299 @@ private fun SettingsScreen() {
             OutlinedButton({ ctx.startActivity(Intent(ctx, AodActivity::class.java).putExtra("preview", true)) }) { Text("Preview (tap the clock ${Prefs.openTaps} times to close)") }
         }
 
+        item {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                sections.forEach { t -> OutlinedButton({ openSec = t }) { Text(if (t == "Diagnostics") "Log & diagnostics" else t) } }
+            }
+        }
+
         stickyHeader { SettingsPreview() }
 
-        // When anything required is missing the checklist sits right here; once all is well it moves to the bottom.
-        if (!ready) checklist()
+        if (!ready) {
+            item { SectionHeader("Setup checks", openSec == "Setup checks") { openSec = if (openSec == "Setup checks") null else "Setup checks" } }
+            if (openSec == "Setup checks") checklist()
+        }
 
-        item { Header("Clock") }
-        item {
-            var style by remember { mutableIntStateOf(Prefs.clockStyle) }
-            Chips("Style", listOf("Single line", "Stacked", "Bold + light"), style) { style = it; Prefs.clockStyle = it }
-        }
-        item {
-            var font by remember { mutableIntStateOf(Prefs.font) }
-            Chips("Font", listOf("Sans", "Serif", "Mono", "Script"), font) { font = it; Prefs.font = it }
-        }
-        item { SwitchRow("24-hour clock", Prefs.use24h) { Prefs.use24h = it } }
-        item { MainColourEditor() }
-        item { ColorSetting("Time colour (hours)", Prefs.clockColor, "Same as main colour") { Prefs.clockColor = it } }
-        item { ColorSetting("Minutes colour", Prefs.clockMinColor, "Automatic") { Prefs.clockMinColor = it } }
-        item { SliderRow("Clock size", Prefs.clockScale, 0.6f..1.4f) { Prefs.clockScale = it } }
-        item { SliderRow("Spacing between items", Prefs.blockGap, 0f..60f) { Prefs.blockGap = it } }
-        item { Text("Daytime brightness follows your phone's brightness setting (including automatic).", style = MaterialTheme.typography.bodySmall) }
-        item { SwitchRow("Dim at night when Do Not Disturb is on", Prefs.nightDim) { Prefs.nightDim = it } }
-        item { SwitchRow("Only during night hours (Do Not Disturb in the daytime, e.g. an interview, stays bright)", Prefs.nightHoursOnly) { Prefs.nightHoursOnly = it; tick++ } }
-        if (Prefs.nightHoursOnly) {
+        item { SectionHeader("Clock", openSec == "Clock") { openSec = if (openSec == "Clock") null else "Clock" } }
+        if (openSec == "Clock") {
             item {
-                var bySun by remember { mutableStateOf(Prefs.nightBySun) }
+                var style by remember { mutableIntStateOf(Prefs.clockStyle) }
+                Chips("Style", listOf("Single line", "Stacked", "Bold + light"), style) { style = it; Prefs.clockStyle = it }
+            }
+            item {
+                var font by remember { mutableIntStateOf(Prefs.font) }
+                Chips("Font", listOf("Sans", "Serif", "Mono", "Script"), font) { font = it; Prefs.font = it }
+            }
+            item { SwitchRow("24-hour clock", Prefs.use24h) { Prefs.use24h = it } }
+            item { MainColourEditor() }
+            item { ColorSetting("Time colour (hours)", Prefs.clockColor, "Same as main colour") { Prefs.clockColor = it } }
+            item { ColorSetting("Minutes colour", Prefs.clockMinColor, "Automatic") { Prefs.clockMinColor = it } }
+            item { SliderRow("Clock size", Prefs.clockScale, 0.6f..1.4f) { Prefs.clockScale = it } }
+            item { SliderRow("Spacing between items", Prefs.blockGap, 0f..60f) { Prefs.blockGap = it } }
+            item { Text("Daytime brightness follows your phone's brightness setting (including automatic).", style = MaterialTheme.typography.bodySmall) }
+            item { SwitchRow("Dim at night when Do Not Disturb is on", Prefs.nightDim) { Prefs.nightDim = it } }
+            item { SwitchRow("Only during night hours (Do Not Disturb in the daytime, e.g. an interview, stays bright)", Prefs.nightHoursOnly) { Prefs.nightHoursOnly = it; tick++ } }
+            if (Prefs.nightHoursOnly) {
+                item {
+                    var bySun by remember { mutableStateOf(Prefs.nightBySun) }
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        SwitchRow("Night follows sunset and sunrise where you are", bySun) { bySun = it; Prefs.nightBySun = it; tick++ }
+                        val loc = remember(tick) { Sun.location(ctx) }
+                        val fmt = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
+                        val d = loc?.let { Sun.day(it.first, it.second, System.currentTimeMillis()) }
+                        Text(
+                            when {
+                                !bySun -> "Using the fixed hours below."
+                                loc == null -> "Your location isn't known yet, so the fixed hours below are used. Allow Location for My AOD, or enter latitude and longitude under Weather."
+                                d?.rise != null && d.set != null -> "Today: sunrise ${fmt.format(java.util.Date(d.rise))}, sunset ${fmt.format(java.util.Date(d.set))}. Night is after sunset until sunrise."
+                                d?.polarNight == true -> "The sun doesn't rise today where you are, so it counts as night all day."
+                                else -> "The sun doesn't set today where you are, so it counts as day all day."
+                            },
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+                if (!Prefs.nightBySun) item {
+                    var from by remember { mutableIntStateOf(Prefs.nightFrom) }
+                    val opts = listOf(18, 19, 20, 21, 22, 23)
+                    Chips("Night starts at", opts.map { "%02d:00".format(it) }, opts.indexOf(from).coerceAtLeast(0)) { from = opts[it]; Prefs.nightFrom = from }
+                }
+                if (!Prefs.nightBySun) item {
+                    var to by remember { mutableIntStateOf(Prefs.nightTo) }
+                    val opts = listOf(5, 6, 7, 8, 9, 10)
+                    Chips("Night ends at", opts.map { "%02d:00".format(it) }, opts.indexOf(to).coerceAtLeast(0)) { to = opts[it]; Prefs.nightTo = to }
+                }
+            }
+            item {
+                // One control for both: it sets how bright the screen's backlight is and how bright the clock and icons are drawn.
+                SliderRow("Night brightness (left = dimmest that is still visible)", ((Prefs.nightContent - 0.2f) / 0.75f).coerceIn(0f, 1f), 0f..1f) { v ->
+                    Prefs.nightContent = 0.2f + 0.75f * v
+                    Prefs.nightBrightness = 0.02f + 0.3f * v * v
+                }
+            }
+
+        }
+
+        item { SectionHeader("Screen order (top to bottom)", openSec == "Screen order") { openSec = if (openSec == "Screen order") null else "Screen order" } }
+        if (openSec == "Screen order") {
+            item { OrderEditor() }
+
+        }
+
+        item { SectionHeader("Logo", openSec == "Logo") { openSec = if (openSec == "Logo") null else "Logo" } }
+        if (openSec == "Logo") {
+            item {
+                var mode by remember(tick) { mutableIntStateOf(Prefs.logoMode) }
+                Chips("Show", listOf("None", "Image", "Text"), mode) { mode = it; Prefs.logoMode = it }
+            }
+            item { OutlinedButton({ imagePicker.launch("image/*") }) { Text("Choose logo image") } }
+            item {
+                var text by remember { mutableStateOf(Prefs.logoText) }
+                OutlinedTextField(text, { text = it; Prefs.logoText = it }, Modifier.fillMaxWidth(), label = { Text("Logo text") }, singleLine = true)
+            }
+            item { ColorSetting("Logo text colour", Prefs.logoColor, "Automatic") { Prefs.logoColor = it } }
+
+        }
+
+        item { SectionHeader("Info lines", openSec == "Info lines") { openSec = if (openSec == "Info lines") null else "Info lines" } }
+        if (openSec == "Info lines") {
+            item { ColorSetting("Info line colour (date, battery, weather, calendar, music)", Prefs.infoColor, "Automatic") { Prefs.infoColor = it } }
+            item { SwitchRow("Date", Prefs.showDate) { Prefs.showDate = it } }
+            item { SwitchRow("Battery", Prefs.showBattery) { Prefs.showBattery = it } }
+            item { SwitchRow("Battery current in mA (+ charging, - on battery)", Prefs.showMilliamps) { Prefs.showMilliamps = it } }
+            item {
+                Text(
+                    "Battery symbol: 🔋 on battery or full, 🐢 slow charging (under 1000 mA), 🔌 normal, ⚡ fast (3000 mA+), 🚀 super fast (6000 mA+). \"wireless\" is added when charging wirelessly.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+            item { SwitchRow("Weather", Prefs.showWeather) { Prefs.showWeather = it } }
+            item { SwitchRow("Use °F", Prefs.fahrenheit) { Prefs.fahrenheit = it } }
+            item {
+                var style by remember { mutableIntStateOf(Prefs.weatherStyle) }
+                Chips("Weather detail", listOf("Temp only", "With description", "Full"), style) { style = it; Prefs.weatherStyle = it }
+            }
+            item {
+                val appLabel = remember(tick, showWeatherApp) {
+                    val pkg = Prefs.weatherApp
+                    if (pkg.isEmpty()) "Google weather (browser)" else try {
+                        ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(pkg, 0)).toString()
+                    } catch (e: Exception) {
+                        "Google weather (browser)"
+                    }
+                }
+                Column {
+                    Text("On the AOD, tap the weather once for full detail and a fresh forecast, then tap again to open the forecast.", style = MaterialTheme.typography.bodySmall)
+                    OutlinedButton({ showWeatherApp = true }) { Text("Forecast opens in: $appLabel") }
+                }
+            }
+            item {
+                var lat by remember { mutableStateOf(Prefs.lat) }
+                var lon by remember { mutableStateOf(Prefs.lon) }
+                Column {
+                    Text("Weather location override (blank = use phone location)", style = MaterialTheme.typography.bodySmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(lat, { lat = it; Prefs.lat = it }, Modifier.weight(1f), label = { Text("Latitude") }, singleLine = true)
+                        OutlinedTextField(lon, { lon = it; Prefs.lon = it }, Modifier.weight(1f), label = { Text("Longitude") }, singleLine = true)
+                    }
+                }
+            }
+            item { SwitchRow("Next calendar event", Prefs.showCalendar) { Prefs.showCalendar = it } }
+            item {
+                var cs by remember { mutableIntStateOf(Prefs.calendarStyle) }
+                Chips("Calendar line", listOf("Name, time and title (tap for end time)", "Always full detail"), cs) { cs = it; Prefs.calendarStyle = it }
+            }
+            item { SwitchRow("Music now playing", Prefs.showMusic) { Prefs.showMusic = it } }
+
+        }
+
+        item { SectionHeader("Notifications", openSec == "Notifications") { openSec = if (openSec == "Notifications") null else "Notifications" } }
+        if (openSec == "Notifications") {
+            item { SwitchRow("Notification icons", Prefs.showNotifs) { Prefs.showNotifs = it } }
+            item {
+                var iconStyle by remember { mutableIntStateOf(Prefs.iconStyle) }
+                Chips("Icon style", listOf("Mono", "Brand colour", "App icon"), iconStyle) { iconStyle = it; Prefs.iconStyle = it }
+            }
+            item { SwitchRow("Always show notification text (off = tap an icon to read it)", Prefs.showPreview) { Prefs.showPreview = it } }
+            item { SwitchRow("Edge lighting on new notification", Prefs.edgeLight) { Prefs.edgeLight = it } }
+            item { SwitchRow("Flash the icon of a new notification", Prefs.flashIcon) { Prefs.flashIcon = it } }
+            item { SwitchRow("Allow replying from the AOD (a Reply button on messages that accept replies; sending needs a 1.5 s press and hold)", Prefs.allowReply) { Prefs.allowReply = it } }
+            item {
+                var qr by remember { mutableStateOf(Prefs.quickReplies) }
+                OutlinedTextField(qr, { qr = it; Prefs.quickReplies = it }, Modifier.fillMaxWidth(), label = { Text("Your quick replies (separated by commas)") }, singleLine = true)
+            }
+            item {
+                var secs by remember { mutableIntStateOf(Prefs.flashSeconds) }
+                val opts = listOf(3, 5, 10, 30, 60)
+                Chips("How long the icon flashes", opts.map { "$it s" }, opts.indexOf(secs).coerceAtLeast(0)) { secs = opts[it]; Prefs.flashSeconds = secs }
+            }
+            item { SwitchRow("Count badge when an app has several notifications", Prefs.showBadge) { Prefs.showBadge = it } }
+            item { OutlinedButton({ showBlocked = true }) { Text("Choose apps to hide (${Prefs.blocked.size} hidden)") } }
+            item { Text("Tip: tap an icon on the AOD, then 'Never this app' or 'Never this notification'.", style = MaterialTheme.typography.bodySmall) }
+            item {
+                OutlinedButton({
+                    Prefs.muted = emptySet()
+                    NotifService.refreshNow()
+                    tick++
+                }) { Text("Un-hide muted notifications (${Prefs.muted.size})") }
+            }
+
+        }
+
+        item { SectionHeader("Behaviour", openSec == "Behaviour") { openSec = if (openSec == "Behaviour") null else "Behaviour" } }
+        if (openSec == "Behaviour") {
+            item {
+                var taps by remember { mutableIntStateOf(Prefs.openTaps) }
+                Chips("Taps to leave the AOD (clock, icons, calendar line)", listOf("2 taps", "3 taps"), taps - 2) { taps = it + 2; Prefs.openTaps = it + 2 }
+            }
+            item {
+                // The AOD takes over when the phone's screen timeout ends, so this sets that timeout while the AOD is on.
+                var mins by remember { mutableIntStateOf(Prefs.idleMinutes) }
+                var allowed by remember { mutableStateOf(IdleTimeout.canWrite(ctx)) }
+                val opts = listOf(0, 1, 2, 3, 5)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Chips(
+                        "Switch to the AOD after no use for (sets the phone's screen timeout while the AOD is on; Default leaves it alone)",
+                        opts.map { if (it == 0) "Default" else "$it min" }, opts.indexOf(mins).coerceAtLeast(0)
+                    ) {
+                        mins = opts[it]; Prefs.idleMinutes = mins
+                        IdleTimeout.apply(ctx, Prefs.enabled && AodService.running)
+                        tick++
+                    }
+                    if (mins > 0 && !allowed) {
+                        Text("This needs permission to change the screen timeout. Allow \"Modify system settings\" for My AOD, then come back.", style = MaterialTheme.typography.bodySmall)
+                        Button({
+                            ctx.startActivity(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:${ctx.packageName}")))
+                        }) { Text("Allow") }
+                        OutlinedButton({ allowed = IdleTimeout.canWrite(ctx); IdleTimeout.apply(ctx, Prefs.enabled && AodService.running) }) { Text("I've allowed it") }
+                    }
+                }
+            }
+            item {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    SwitchRow("Night follows sunset and sunrise where you are", bySun) { bySun = it; Prefs.nightBySun = it; tick++ }
-                    val loc = remember(tick) { Sun.location(ctx) }
-                    val fmt = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
-                    val d = loc?.let { Sun.day(it.first, it.second, System.currentTimeMillis()) }
+                    SwitchRow("At night, also set the phone's own brightness to minimum while the AOD is up (a lock-screen flash is then dim)", Prefs.nightSystem) { Prefs.nightSystem = it; if (!it) NightBrightness.restore(ctx) }
+                    if (!IdleTimeout.canWrite(ctx)) {
+                        Text("Needs \"Modify system settings\" (the same permission as the idle timer).", style = MaterialTheme.typography.bodySmall)
+                        Button({ ctx.startActivity(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:${ctx.packageName}"))) }) { Text("Allow") }
+                    }
+                }
+            }
+            item { SwitchRow("Low refresh rate while the AOD is up (saves battery; the clock only changes once a minute)", Prefs.lowRefresh) { Prefs.lowRefresh = it } }
+            item { SliderRow("Daytime AOD brightness when idle (right = full, left = dimmer; a touch brings it to full for 15 s)", Prefs.dayDim, 0.2f..1f) { Prefs.dayDim = it } }
+            item { SwitchRow("Pixel shift (burn-in protection)", Prefs.pixelShift) { Prefs.pixelShift = it } }
+            item {
+                var amount by remember { mutableIntStateOf(Prefs.shiftAmount) }
+                Chips("Pixel shift distance", listOf("Small", "Medium", "Large"), amount) { amount = it; Prefs.shiftAmount = it }
+            }
+            item { SwitchRow("Go black when face-down or in pocket", Prefs.hideCovered) { Prefs.hideCovered = it } }
+            item { SwitchRow("Also go black when it is dark, held upright and not charging (a pocket or bag the proximity sensor missed)", Prefs.darkPocket) { Prefs.darkPocket = it } }
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    SwitchRow("Pocket sleep: switch the screen fully off when the phone has been covered for about 8 seconds, and back on when uncovered (saves battery and heat in a pocket)", Prefs.pocketSleep) {
+                        Prefs.pocketSleep = it
+                        if (!it) AodService.instance?.endPocketSleep("switched off in settings", relaunch = false)
+                    }
+                    Text("Needs the Lock helper. If the AOD ever misbehaves after covering the phone, switch this off.", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            item { SwitchRow("Pocket guard: ignore all touches when covered, just pulled out, or rubbed by fabric or a palm", Prefs.pocketGuard) { Prefs.pocketGuard = it } }
+            item { SwitchRow("Power button turns the screen fully off (otherwise the AOD comes straight back)", Prefs.powerOff) { Prefs.powerOff = it } }
+            item {
+                val tapWord = if (Prefs.openTaps == 2) "Double-tap" else "Triple-tap"
+                Text(
+                    "Tap an icon (e.g. WhatsApp) to show its text. $tapWord an icon or its text to open that app (swipe the text sideways to clear it). $tapWord the clock to go to your home screen. $tapWord the calendar line to open that appointment, or swipe it away. Tap the weather once for full detail, again to open the forecast. Taps anywhere else do nothing, so the pocket is safe.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+
+        }
+
+        item { SectionHeader("Diagnostics", openSec == "Diagnostics") { openSec = if (openSec == "Diagnostics") null else "Diagnostics" } }
+        if (openSec == "Diagnostics") {
+            item {
+                val logText = remember(tick) { AodLog.read().lines().takeLast(30).joinToString("\n") }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        when {
-                            !bySun -> "Using the fixed hours below."
-                            loc == null -> "Your location isn't known yet, so the fixed hours below are used. Allow Location for My AOD, or enter latitude and longitude under Weather."
-                            d?.rise != null && d.set != null -> "Today: sunrise ${fmt.format(java.util.Date(d.rise))}, sunset ${fmt.format(java.util.Date(d.set))}. Night is after sunset until sunrise."
-                            d?.polarNight == true -> "The sun doesn't rise today where you are, so it counts as night all day."
-                            else -> "The sun doesn't set today where you are, so it counts as day all day."
-                        },
+                        "If the AOD ever switches to the lock or home screen by itself, tap Copy event log straight afterwards and paste it to Claude. It holds app names and lock states only, never notification text.",
                         style = MaterialTheme.typography.bodySmall
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button({
+                            val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
+                            // The newest 300 lines only: the whole log is so long that a chat message cuts off its end (the newest part).
+                            cm.setPrimaryClip(android.content.ClipData.newPlainText("AOD event log", AodLog.read().lines().takeLast(300).joinToString("\n")))
+                            android.widget.Toast.makeText(ctx, "Copied the newest 300 lines", android.widget.Toast.LENGTH_SHORT).show()
+                        }) { Text("Copy event log") }
+                        OutlinedButton({
+                            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, AodLog.read())
+                            ctx.startActivity(Intent.createChooser(send, "Share event log"))
+                        }) { Text("Share") }
+                        OutlinedButton({
+                            val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
+                            // Only the pocket-sleep and screen on/off lines, so a whole day fits in one message.
+                            val keep = AodLog.read().lines().filter { l -> listOf("Pocket sleep", "SCREEN_OFF", "SCREEN_ON", "covered=", "battery:", "Screen off", "service started", "process started", "PREVIOUS PROCESS").any { l.contains(it) } }
+                            cm.setPrimaryClip(android.content.ClipData.newPlainText("AOD pocket log", keep.takeLast(300).joinToString("\n")))
+                            android.widget.Toast.makeText(ctx, "Copied ${keep.takeLast(300).size} pocket-sleep and screen lines", android.widget.Toast.LENGTH_SHORT).show()
+                        }) { Text("Copy pocket lines") }
+                        OutlinedButton({ tick++ }) { Text("Refresh") }
+                        OutlinedButton({
+                            AodLog.clear()
+                            tick++
+                        }) { Text("Clear") }
+                    }
+                    OutlinedButton({ showLog = !showLog }) { Text(if (showLog) "Hide recent log" else "Show recent log") }
+                    if (showLog) Text(
+                        logText.ifBlank { "(no events yet)" },
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace
                     )
                 }
             }
-            if (!Prefs.nightBySun) item {
-                var from by remember { mutableIntStateOf(Prefs.nightFrom) }
-                val opts = listOf(18, 19, 20, 21, 22, 23)
-                Chips("Night starts at", opts.map { "%02d:00".format(it) }, opts.indexOf(from).coerceAtLeast(0)) { from = opts[it]; Prefs.nightFrom = from }
-            }
-            if (!Prefs.nightBySun) item {
-                var to by remember { mutableIntStateOf(Prefs.nightTo) }
-                val opts = listOf(5, 6, 7, 8, 9, 10)
-                Chips("Night ends at", opts.map { "%02d:00".format(it) }, opts.indexOf(to).coerceAtLeast(0)) { to = opts[it]; Prefs.nightTo = to }
-            }
-        }
-        item {
-            // One control for both: it sets how bright the screen's backlight is and how bright the clock and icons are drawn.
-            SliderRow("Night brightness (left = dimmest that is still visible)", ((Prefs.nightContent - 0.2f) / 0.75f).coerceIn(0f, 1f), 0f..1f) { v ->
-                Prefs.nightContent = 0.2f + 0.75f * v
-                Prefs.nightBrightness = 0.02f + 0.3f * v * v
-            }
         }
 
-        item { Header("Screen order (top to bottom)") }
-        item { OrderEditor() }
-
-        item { Header("Logo") }
-        item {
-            var mode by remember(tick) { mutableIntStateOf(Prefs.logoMode) }
-            Chips("Show", listOf("None", "Image", "Text"), mode) { mode = it; Prefs.logoMode = it }
-        }
-        item { OutlinedButton({ imagePicker.launch("image/*") }) { Text("Choose logo image") } }
-        item {
-            var text by remember { mutableStateOf(Prefs.logoText) }
-            OutlinedTextField(text, { text = it; Prefs.logoText = it }, Modifier.fillMaxWidth(), label = { Text("Logo text") }, singleLine = true)
-        }
-        item { ColorSetting("Logo text colour", Prefs.logoColor, "Automatic") { Prefs.logoColor = it } }
-
-        item { Header("Info lines") }
-        item { ColorSetting("Info line colour (date, battery, weather, calendar, music)", Prefs.infoColor, "Automatic") { Prefs.infoColor = it } }
-        item { SwitchRow("Date", Prefs.showDate) { Prefs.showDate = it } }
-        item { SwitchRow("Battery", Prefs.showBattery) { Prefs.showBattery = it } }
-        item { SwitchRow("Battery current in mA (+ charging, - on battery)", Prefs.showMilliamps) { Prefs.showMilliamps = it } }
-        item {
-            Text(
-                "Battery symbol: 🔋 on battery or full, 🐢 slow charging (under 1000 mA), 🔌 normal, ⚡ fast (3000 mA+), 🚀 super fast (6000 mA+). \"wireless\" is added when charging wirelessly.",
-                style = MaterialTheme.typography.bodySmall
-            )
-        }
-        item { SwitchRow("Weather", Prefs.showWeather) { Prefs.showWeather = it } }
-        item { SwitchRow("Use °F", Prefs.fahrenheit) { Prefs.fahrenheit = it } }
-        item {
-            var style by remember { mutableIntStateOf(Prefs.weatherStyle) }
-            Chips("Weather detail", listOf("Temp only", "With description", "Full"), style) { style = it; Prefs.weatherStyle = it }
-        }
-        item {
-            val appLabel = remember(tick, showWeatherApp) {
-                val pkg = Prefs.weatherApp
-                if (pkg.isEmpty()) "Google weather (browser)" else try {
-                    ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(pkg, 0)).toString()
-                } catch (e: Exception) {
-                    "Google weather (browser)"
-                }
-            }
-            Column {
-                Text("On the AOD, tap the weather once for full detail and a fresh forecast, then tap again to open the forecast.", style = MaterialTheme.typography.bodySmall)
-                OutlinedButton({ showWeatherApp = true }) { Text("Forecast opens in: $appLabel") }
-            }
-        }
-        item {
-            var lat by remember { mutableStateOf(Prefs.lat) }
-            var lon by remember { mutableStateOf(Prefs.lon) }
-            Column {
-                Text("Weather location override (blank = use phone location)", style = MaterialTheme.typography.bodySmall)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(lat, { lat = it; Prefs.lat = it }, Modifier.weight(1f), label = { Text("Latitude") }, singleLine = true)
-                    OutlinedTextField(lon, { lon = it; Prefs.lon = it }, Modifier.weight(1f), label = { Text("Longitude") }, singleLine = true)
-                }
-            }
-        }
-        item { SwitchRow("Next calendar event", Prefs.showCalendar) { Prefs.showCalendar = it } }
-        item {
-            var cs by remember { mutableIntStateOf(Prefs.calendarStyle) }
-            Chips("Calendar line", listOf("Name, time and title (tap for end time)", "Always full detail"), cs) { cs = it; Prefs.calendarStyle = it }
-        }
-        item { SwitchRow("Music now playing", Prefs.showMusic) { Prefs.showMusic = it } }
-
-        item { Header("Notifications") }
-        item { SwitchRow("Notification icons", Prefs.showNotifs) { Prefs.showNotifs = it } }
-        item {
-            var iconStyle by remember { mutableIntStateOf(Prefs.iconStyle) }
-            Chips("Icon style", listOf("Mono", "Brand colour", "App icon"), iconStyle) { iconStyle = it; Prefs.iconStyle = it }
-        }
-        item { SwitchRow("Always show notification text (off = tap an icon to read it)", Prefs.showPreview) { Prefs.showPreview = it } }
-        item { SwitchRow("Edge lighting on new notification", Prefs.edgeLight) { Prefs.edgeLight = it } }
-        item { SwitchRow("Flash the icon of a new notification", Prefs.flashIcon) { Prefs.flashIcon = it } }
-        item { SwitchRow("Allow replying from the AOD (a Reply button on messages that accept replies; sending needs a 1.5 s press and hold)", Prefs.allowReply) { Prefs.allowReply = it } }
-        item {
-            var qr by remember { mutableStateOf(Prefs.quickReplies) }
-            OutlinedTextField(qr, { qr = it; Prefs.quickReplies = it }, Modifier.fillMaxWidth(), label = { Text("Your quick replies (separated by commas)") }, singleLine = true)
-        }
-        item {
-            var secs by remember { mutableIntStateOf(Prefs.flashSeconds) }
-            val opts = listOf(3, 5, 10, 30, 60)
-            Chips("How long the icon flashes", opts.map { "$it s" }, opts.indexOf(secs).coerceAtLeast(0)) { secs = opts[it]; Prefs.flashSeconds = secs }
-        }
-        item { SwitchRow("Count badge when an app has several notifications", Prefs.showBadge) { Prefs.showBadge = it } }
-        item { OutlinedButton({ showBlocked = true }) { Text("Choose apps to hide (${Prefs.blocked.size} hidden)") } }
-        item { Text("Tip: tap an icon on the AOD, then 'Never this app' or 'Never this notification'.", style = MaterialTheme.typography.bodySmall) }
-        item {
-            OutlinedButton({
-                Prefs.muted = emptySet()
-                NotifService.refreshNow()
-                tick++
-            }) { Text("Un-hide muted notifications (${Prefs.muted.size})") }
-        }
-
-        item { Header("Behaviour") }
-        item {
-            var taps by remember { mutableIntStateOf(Prefs.openTaps) }
-            Chips("Taps to leave the AOD (clock, icons, calendar line)", listOf("2 taps", "3 taps"), taps - 2) { taps = it + 2; Prefs.openTaps = it + 2 }
-        }
-        item {
-            // The AOD takes over when the phone's screen timeout ends, so this sets that timeout while the AOD is on.
-            var mins by remember { mutableIntStateOf(Prefs.idleMinutes) }
-            var allowed by remember { mutableStateOf(IdleTimeout.canWrite(ctx)) }
-            val opts = listOf(0, 1, 2, 3, 5)
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Chips(
-                    "Switch to the AOD after no use for (sets the phone's screen timeout while the AOD is on; Default leaves it alone)",
-                    opts.map { if (it == 0) "Default" else "$it min" }, opts.indexOf(mins).coerceAtLeast(0)
-                ) {
-                    mins = opts[it]; Prefs.idleMinutes = mins
-                    IdleTimeout.apply(ctx, Prefs.enabled && AodService.running)
-                    tick++
-                }
-                if (mins > 0 && !allowed) {
-                    Text("This needs permission to change the screen timeout. Allow \"Modify system settings\" for My AOD, then come back.", style = MaterialTheme.typography.bodySmall)
-                    Button({
-                        ctx.startActivity(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:${ctx.packageName}")))
-                    }) { Text("Allow") }
-                    OutlinedButton({ allowed = IdleTimeout.canWrite(ctx); IdleTimeout.apply(ctx, Prefs.enabled && AodService.running) }) { Text("I've allowed it") }
-                }
-            }
-        }
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                SwitchRow("At night, also set the phone's own brightness to minimum while the AOD is up (a lock-screen flash is then dim)", Prefs.nightSystem) { Prefs.nightSystem = it; if (!it) NightBrightness.restore(ctx) }
-                if (!IdleTimeout.canWrite(ctx)) {
-                    Text("Needs \"Modify system settings\" (the same permission as the idle timer).", style = MaterialTheme.typography.bodySmall)
-                    Button({ ctx.startActivity(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:${ctx.packageName}"))) }) { Text("Allow") }
-                }
-            }
-        }
-        item { SwitchRow("Low refresh rate while the AOD is up (saves battery; the clock only changes once a minute)", Prefs.lowRefresh) { Prefs.lowRefresh = it } }
-        item { SliderRow("Daytime AOD brightness when idle (right = full, left = dimmer; a touch brings it to full for 15 s)", Prefs.dayDim, 0.2f..1f) { Prefs.dayDim = it } }
-        item { SwitchRow("Pixel shift (burn-in protection)", Prefs.pixelShift) { Prefs.pixelShift = it } }
-        item {
-            var amount by remember { mutableIntStateOf(Prefs.shiftAmount) }
-            Chips("Pixel shift distance", listOf("Small", "Medium", "Large"), amount) { amount = it; Prefs.shiftAmount = it }
-        }
-        item { SwitchRow("Go black when face-down or in pocket", Prefs.hideCovered) { Prefs.hideCovered = it } }
-        item { SwitchRow("Also go black when it is dark, held upright and not charging (a pocket or bag the proximity sensor missed)", Prefs.darkPocket) { Prefs.darkPocket = it } }
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                SwitchRow("Pocket sleep: switch the screen fully off when the phone has been covered for about 8 seconds, and back on when uncovered (saves battery and heat in a pocket)", Prefs.pocketSleep) {
-                    Prefs.pocketSleep = it
-                    if (!it) AodService.instance?.endPocketSleep("switched off in settings", relaunch = false)
-                }
-                Text("Needs the Lock helper. If the AOD ever misbehaves after covering the phone, switch this off.", style = MaterialTheme.typography.bodySmall)
-            }
-        }
-        item { SwitchRow("Pocket guard: ignore all touches when covered, just pulled out, or rubbed by fabric or a palm", Prefs.pocketGuard) { Prefs.pocketGuard = it } }
-        item { SwitchRow("Power button turns the screen fully off (otherwise the AOD comes straight back)", Prefs.powerOff) { Prefs.powerOff = it } }
-        item {
-            val tapWord = if (Prefs.openTaps == 2) "Double-tap" else "Triple-tap"
-            Text(
-                "Tap an icon (e.g. WhatsApp) to show its text. $tapWord an icon or its text to open that app (swipe the text sideways to clear it). $tapWord the clock to go to your home screen. $tapWord the calendar line to open that appointment, or swipe it away. Tap the weather once for full detail, again to open the forecast. Taps anywhere else do nothing, so the pocket is safe.",
-                style = MaterialTheme.typography.bodySmall
-            )
-        }
-
-        item { Header("Diagnostics") }
-        item {
-            val logText = remember(tick) { AodLog.read().lines().takeLast(30).joinToString("\n") }
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    "If the AOD ever switches to the lock or home screen by itself, tap Copy event log straight afterwards and paste it to Claude. It holds app names and lock states only, never notification text.",
-                    style = MaterialTheme.typography.bodySmall
-                )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button({
-                        val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
-                        // The newest 300 lines only: the whole log is so long that a chat message cuts off its end (the newest part).
-                        cm.setPrimaryClip(android.content.ClipData.newPlainText("AOD event log", AodLog.read().lines().takeLast(300).joinToString("\n")))
-                        android.widget.Toast.makeText(ctx, "Copied the newest 300 lines", android.widget.Toast.LENGTH_SHORT).show()
-                    }) { Text("Copy event log") }
-                    OutlinedButton({
-                        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, AodLog.read())
-                        ctx.startActivity(Intent.createChooser(send, "Share event log"))
-                    }) { Text("Share") }
-                    OutlinedButton({
-                        val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
-                        // Only the pocket-sleep and screen on/off lines, so a whole day fits in one message.
-                        val keep = AodLog.read().lines().filter { l -> listOf("Pocket sleep", "SCREEN_OFF", "SCREEN_ON", "covered=", "battery:", "Screen off", "service started", "process started", "PREVIOUS PROCESS").any { l.contains(it) } }
-                        cm.setPrimaryClip(android.content.ClipData.newPlainText("AOD pocket log", keep.takeLast(300).joinToString("\n")))
-                        android.widget.Toast.makeText(ctx, "Copied ${keep.takeLast(300).size} pocket-sleep and screen lines", android.widget.Toast.LENGTH_SHORT).show()
-                    }) { Text("Copy pocket lines") }
-                    OutlinedButton({ tick++ }) { Text("Refresh") }
-                    OutlinedButton({
-                        AodLog.clear()
-                        tick++
-                    }) { Text("Clear") }
-                }
-                Text(
-                    logText.ifBlank { "(no events yet)" },
-                    style = MaterialTheme.typography.bodySmall,
-                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace
-                )
-            }
-        }
         if (ready) {
-            item { Header("Setup checks (all required items passed)") }
-            checklist()
+            item { SectionHeader("Setup checks", openSec == "Setup checks") { openSec = if (openSec == "Setup checks") null else "Setup checks" } }
+            if (openSec == "Setup checks") checklist()
         }
     }
 
@@ -596,6 +640,16 @@ private fun BlockedAppsDialog(onClose: () -> Unit) {
             }
         }
     )
+}
+
+private fun todo0(checks: List<Check>) = checks.count { !it.ok && it.level == 1 }
+
+@Composable
+private fun SectionHeader(t: String, open: Boolean, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(t, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+        Text(if (open) "\u25B4" else "\u25BE", color = MaterialTheme.colorScheme.primary)
+    }
 }
 
 @Composable
