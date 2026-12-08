@@ -495,11 +495,22 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                         // Collapsed: whose diary, the start time and the title. Tap once to add the end time.
                         val timeFmt = SimpleDateFormat(if (Prefs.use24h) "HH:mm" else "h:mm a", Locale.getDefault())
                         val open = calExpanded || Prefs.calendarStyle == 1
-                        val span = if (ev.begin <= now) "Now until ${timeFmt.format(Date(ev.end))}" else "${timeFmt.format(Date(ev.begin))} \u2013 ${timeFmt.format(Date(ev.end))}"
-                        val startText = if (ev.begin <= now) "Now" else timeFmt.format(Date(ev.begin))
+                        // Not today? Say so: "Tomorrow", or the date further out.
+                        val dayDiff = run {
+                            val a = java.util.Calendar.getInstance().apply { timeInMillis = now; set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0) }
+                            val b = java.util.Calendar.getInstance().apply { timeInMillis = ev.begin; set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0) }
+                            Math.round((b.timeInMillis - a.timeInMillis) / 86_400_000.0).toInt()
+                        }
+                        val dayText = when {
+                            ev.begin <= now || dayDiff <= 0 -> ""
+                            dayDiff == 1 -> "Tomorrow "
+                            else -> SimpleDateFormat("EEE d MMM ", Locale.getDefault()).format(Date(ev.begin))
+                        }
+                        val span = if (ev.begin <= now) "Now until ${timeFmt.format(Date(ev.end))}" else "$dayText${timeFmt.format(Date(ev.begin))} \u2013 ${timeFmt.format(Date(ev.end))}"
+                        val startText = if (ev.begin <= now) "Now" else "$dayText${timeFmt.format(Date(ev.begin))}"
                         val head = if (ev.calendar.isNotBlank()) "${ev.calendar} \u00B7 $span" else span
                         Line(
-                            if (open) "\uD83D\uDCC5 $head\n${ev.title}" else "\uD83D\uDCC5 ${if (ev.calendar.isNotBlank()) ev.calendar + " \u00B7 " else ""}$startText  ${ev.title}", infoC, 14,
+                            if (open) "\uD83D\uDCC5 $head\n${ev.title}" else "\uD83D\uDCC5 $startText  ${ev.title}", infoC, 14,
                             Modifier
                                 // Swipe right: remove it. Swipe left: snooze it until 10 minutes before it starts.
                                 .swipeAway(onLeft = {
