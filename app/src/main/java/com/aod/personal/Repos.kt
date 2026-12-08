@@ -81,23 +81,34 @@ object CalendarRepo {
                 b.build(),
                 arrayOf(
                     CalendarContract.Instances.TITLE, CalendarContract.Instances.BEGIN, CalendarContract.Instances.END, CalendarContract.Instances.ALL_DAY,
-                    CalendarContract.Instances.EVENT_ID, CalendarContract.Instances.CALENDAR_DISPLAY_NAME, CalendarContract.Instances.OWNER_ACCOUNT
+                    CalendarContract.Instances.EVENT_ID, CalendarContract.Instances.CALENDAR_DISPLAY_NAME, CalendarContract.Instances.OWNER_ACCOUNT,
+                    CalendarContract.Instances.VISIBLE, CalendarContract.Instances.SELF_ATTENDEE_STATUS
                 ),
-                // Only diaries you have switched on, and never an appointment you have declined.
-                "${CalendarContract.Instances.VISIBLE} = 1 AND (${CalendarContract.Instances.SELF_ATTENDEE_STATUS} IS NULL OR ${CalendarContract.Instances.SELF_ATTENDEE_STATUS} != ${CalendarContract.Attendees.ATTENDEE_STATUS_DECLINED})", null, "begin ASC"
+                null, null, "begin ASC"
             )?.use { c ->
-                var result: CalEvent? = null
+                // Look at every appointment in the window (not trusting the order they come back in) and show the earliest that counts.
                 val dismissed = Prefs.dismissedEvents
+                val seen = StringBuilder()
+                val fmt = java.text.SimpleDateFormat("EEE HH:mm", java.util.Locale.getDefault())
+                val keep = ArrayList<CalEvent>()
                 while (c.moveToNext()) {
-                    if (c.getInt(3) == 1) continue
+                    val title = c.getString(0) ?: "(no title)"
+                    val begin = c.getLong(1)
                     val end = c.getLong(2)
-                    if (end <= now) continue
-                    if (key(c.getLong(4), c.getLong(1)) in dismissed) continue
-                    // A snoozed appointment steps aside; the one after it is shown meanwhile.
-                    if (snoozedUntil(c.getLong(4), c.getLong(1)) > now) continue
-                    result = CalEvent(c.getString(0) ?: "(no title)", c.getLong(1), end, c.getLong(4), niceCalendarName(c.getString(5), c.getString(6)))
-                    break
+                    val why = when {
+                        c.getInt(3) == 1 -> "all-day"
+                        c.getInt(7) == 0 -> "diary switched off"
+                        !c.isNull(8) && c.getInt(8) == CalendarContract.Attendees.ATTENDEE_STATUS_DECLINED -> "declined"
+                        end <= now -> "over"
+                        key(c.getLong(4), begin) in dismissed -> "removed"
+                        snoozedUntil(c.getLong(4), begin) > now -> "snoozed"
+                        else -> ""
+                    }
+                    seen.append("\n  ${fmt.format(java.util.Date(begin))} ${title.take(24)} [${c.getString(5)}]").append(if (why.isEmpty()) "" else " - $why")
+                    if (why.isEmpty()) keep.add(CalEvent(title, begin, end, c.getLong(4), niceCalendarName(c.getString(5), c.getString(6))))
                 }
+                AodLog.limited("calendar", 5 * 60_000L, "calendar: ${keep.size} usable$seen")
+                val result = keep.minByOrNull { it.begin }
                 result
             }
         } catch (e: Exception) {
