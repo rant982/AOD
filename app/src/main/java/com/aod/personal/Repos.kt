@@ -84,7 +84,7 @@ object CalendarRepo {
                     CalendarContract.Instances.EVENT_ID, CalendarContract.Instances.CALENDAR_DISPLAY_NAME, CalendarContract.Instances.OWNER_ACCOUNT
                 ),
                 // Only diaries you have switched on, and never an appointment you have declined.
-                "${CalendarContract.Instances.VISIBLE} = 1 AND ${CalendarContract.Instances.SELF_ATTENDEE_STATUS} != ${CalendarContract.Attendees.ATTENDEE_STATUS_DECLINED}", null, "begin ASC"
+                "${CalendarContract.Instances.VISIBLE} = 1 AND (${CalendarContract.Instances.SELF_ATTENDEE_STATUS} IS NULL OR ${CalendarContract.Instances.SELF_ATTENDEE_STATUS} != ${CalendarContract.Attendees.ATTENDEE_STATUS_DECLINED})", null, "begin ASC"
             )?.use { c ->
                 var result: CalEvent? = null
                 val dismissed = Prefs.dismissedEvents
