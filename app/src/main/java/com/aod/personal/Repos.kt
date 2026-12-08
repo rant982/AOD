@@ -93,8 +93,8 @@ object CalendarRepo {
                     val end = c.getLong(2)
                     if (end <= now) continue
                     if (key(c.getLong(4), c.getLong(1)) in dismissed) continue
-                    // The next appointment is snoozed: show no appointment at all until the snooze ends.
-                    if (snoozedUntil(c.getLong(4), c.getLong(1)) > now) break
+                    // A snoozed appointment steps aside; the one after it is shown meanwhile.
+                    if (snoozedUntil(c.getLong(4), c.getLong(1)) > now) continue
                     result = CalEvent(c.getString(0) ?: "(no title)", c.getLong(1), end, c.getLong(4), niceCalendarName(c.getString(5), c.getString(6)))
                     break
                 }
