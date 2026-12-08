@@ -534,12 +534,14 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                                         event = null
                                         calExpanded = false
                                         calTick++
+                                        undo = UndoInfo("Removed: ${ev.title.take(30)}") { CalendarRepo.undismiss(ev); calTick++ }
                                     }
                                 }) {
                                     CalendarRepo.dismiss(ev)
                                     event = null
                                     calExpanded = false
                                     calTick++
+                                    undo = UndoInfo("Removed: ${ev.title.take(30)}") { CalendarRepo.undismiss(ev); calTick++ }
                                 }
                                 .tapOrTriple(
                                     onTap = { calExpanded = !calExpanded },

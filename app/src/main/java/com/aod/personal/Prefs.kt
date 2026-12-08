@@ -161,6 +161,9 @@ object Prefs {
     }
 
     /** Calendar events swiped away on the AOD, as "eventId|beginMillis". Old ones are pruned automatically. */
+    /** One-off: cleared the removed/snoozed appointment lists (they had grown to hide nearly everything). */
+    var calResetDone by B("calResetDone", false)
+
     var dismissedEvents: Set<String>
         get() = sp.getStringSet("dismissedEvents", emptySet())!!.toSet()
         set(v) = sp.edit().putStringSet("dismissedEvents", v).apply()

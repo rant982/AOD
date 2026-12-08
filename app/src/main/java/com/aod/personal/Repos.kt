@@ -44,6 +44,10 @@ object CalendarRepo {
         Prefs.dismissedEvents = Prefs.dismissedEvents.filter { (it.substringAfter('|').toLongOrNull() ?: 0L) > cutoff }.toSet() + key(e.id, e.begin)
     }
 
+    fun undismiss(e: CalEvent) {
+        Prefs.dismissedEvents = Prefs.dismissedEvents - key(e.id, e.begin)
+    }
+
     /** Hides this appointment until [until]; then it comes back by itself. */
     fun snooze(e: CalEvent, until: Long) {
         val now = System.currentTimeMillis()
@@ -72,6 +76,11 @@ object CalendarRepo {
 
     fun next(ctx: Context): CalEvent? {
         if (ctx.checkSelfPermission(Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) return null
+        if (!Prefs.calResetDone) {
+            Prefs.dismissedEvents = emptySet()
+            Prefs.snoozedEvents = emptySet()
+            Prefs.calResetDone = true
+        }
         val now = System.currentTimeMillis()
         val b = CalendarContract.Instances.CONTENT_URI.buildUpon()
         ContentUris.appendId(b, now)
