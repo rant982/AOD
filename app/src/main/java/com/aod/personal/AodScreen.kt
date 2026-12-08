@@ -164,6 +164,7 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
     var calExpanded by remember { mutableStateOf(false) }
     // Media controls appear when you tap the song title, and tuck themselves away again after 6 seconds without a press.
     var mediaControls by remember { mutableStateOf(false) }
+    var hiddenTrack by remember { mutableStateOf("") }
     var readerControls by remember { mutableStateOf(false) }
     val players by NotifRepo.players.collectAsState()
     var mediaTick by remember { mutableIntStateOf(0) }
@@ -217,6 +218,15 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
     // Notifications and music
     val notifs by NotifRepo.items.collectAsState()
     val media by NotifRepo.media.collectAsState()
+    // A track left paused for 10 minutes clears itself from the screen.
+    LaunchedEffect(media?.title, media?.artist, media?.playing) {
+        val m = media
+        if (m != null && !m.playing) {
+            kotlinx.coroutines.delay(10 * 60_000L)
+            hiddenTrack = m.title + "|" + m.artist
+            mediaControls = false
+        }
+    }
 
     // Edge lighting
     val edge = remember { Animatable(0f) }
@@ -552,10 +562,15 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                         )
                     }
 
-                    "MUSIC" -> { media?.takeIf { Prefs.showMusic }?.let {
+                    "MUSIC" -> { media?.takeIf { Prefs.showMusic && !(it.title + "|" + it.artist == hiddenTrack && !it.playing) }?.let {
                         Line(
                             (if (it.playing) "\u266A " else "\u23F8 ") + it.title + if (it.artist.isNotBlank()) " \u2013 ${it.artist}" else "", infoC, 14,
-                            Modifier.onTapOnly { mediaControls = !mediaControls }.padding(vertical = 4.dp)
+                            // Swipe sideways to clear a paused track (it comes back by itself if it plays again).
+                            Modifier.swipeAway {
+                                hiddenTrack = it.title + "|" + it.artist
+                                mediaControls = false
+                                undo = UndoInfo("Cleared: ${it.title.take(30)}") { hiddenTrack = "" }
+                            }.onTapOnly { mediaControls = !mediaControls }.padding(vertical = 4.dp)
                         )
                         // Back 15 s, pause or play, stop, forward 15 s. Only after you've tapped the title, and (like every touch)
                         // never while the pocket guard says the phone is covered.
