@@ -394,7 +394,8 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                 .offset { shiftAnim }
                 .graphicsLayer { alpha = dimK },
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(Prefs.blockGap.dp, Alignment.CenterVertically)
+            // With an alert open everything starts at the top (more room, and nothing re-centres as buttons come and go).
+            verticalArrangement = Arrangement.spacedBy(Prefs.blockGap.dp, if (expanded != null) Alignment.Top else Alignment.CenterVertically)
         ) {
             val order = remember { Prefs.orderList() }
             val h = SimpleDateFormat(if (Prefs.use24h) "HH" else "h", Locale.getDefault()).format(Date(now))
