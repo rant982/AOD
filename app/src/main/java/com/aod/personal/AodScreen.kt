@@ -165,6 +165,9 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
     // Media controls appear when you tap the song title, and tuck themselves away again after 6 seconds without a press.
     var mediaControls by remember { mutableStateOf(false) }
     var hiddenTrack by remember { mutableStateOf("") }
+    var diaryOpen by remember { mutableStateOf(false) }
+    var diaryShow by remember { mutableIntStateOf(5) }
+    var diaryRows by remember { mutableStateOf<List<DiaryRow>>(emptyList()) }
     var readerControls by remember { mutableStateOf(false) }
     val players by NotifRepo.players.collectAsState()
     var mediaTick by remember { mutableIntStateOf(0) }
@@ -212,6 +215,15 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
             // Look again when a snooze ends, otherwise every 10 minutes.
             val wake = CalendarRepo.nextSnoozeEnd()
             delay(if (wake != null) (wake - System.currentTimeMillis() + 500).coerceIn(1_000L, 10 * 60_000L) else 10 * 60_000L)
+        }
+    }
+
+    LaunchedEffect(diaryOpen, calTick) {
+        if (diaryOpen) {
+            diaryRows = withContext(Dispatchers.IO) { CalendarRepo.upcoming(ctx) }
+            delay(30_000L)
+            diaryOpen = false
+            diaryShow = 5
         }
     }
 
@@ -501,7 +513,8 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                     }
 
                     // Swipe the next appointment away, or triple-tap it to open it in the calendar.
-                    "CALENDAR" -> event?.takeIf { Prefs.showCalendar }?.let { ev ->
+                    "CALENDAR" -> if (Prefs.showCalendar) Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    event?.let { ev ->
                         // Collapsed: whose diary, the start time and the title. Tap once to add the end time.
                         val timeFmt = SimpleDateFormat(if (Prefs.use24h) "HH:mm" else "h:mm a", Locale.getDefault())
                         val open = calExpanded || Prefs.calendarStyle == 1
@@ -561,6 +574,36 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                                 .padding(vertical = 6.dp)
                         )
                     }
+                    // The diary: always there, whatever the calendar line is (or isn't) showing. Tap to list what's coming up.
+                    val timeFmt2 = SimpleDateFormat(if (Prefs.use24h) "HH:mm" else "h:mm a", Locale.getDefault())
+                    Line(if (diaryOpen) "\uD83D\uDCC5 Diary \u25B4" else "\uD83D\uDCC5 Diary \u25BE", infoC.copy(alpha = 0.75f), 12, Modifier.onTapOnly { diaryOpen = !diaryOpen; diaryShow = 5 }.padding(vertical = 4.dp))
+                    if (diaryOpen) {
+                        val nowD = now
+                        val shown = diaryRows.take(diaryShow)
+                        if (shown.isEmpty()) Line("Nothing coming up", infoC, 13)
+                        shown.forEach { r ->
+                            val dayDiff = run {
+                                val a = java.util.Calendar.getInstance().apply { timeInMillis = nowD; set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0) }
+                                val b2 = java.util.Calendar.getInstance().apply { timeInMillis = r.ev.begin; set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0) }
+                                Math.round((b2.timeInMillis - a.timeInMillis) / 86_400_000.0).toInt()
+                            }
+                            val day = when {
+                                r.ev.begin <= nowD -> "Now "
+                                dayDiff <= 0 -> ""
+                                dayDiff == 1 -> "Tomorrow "
+                                else -> SimpleDateFormat("EEE d MMM ", Locale.getDefault()).format(Date(r.ev.begin))
+                            }
+                            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.tapOrTriple(onTap = {}, onTriple = { activity?.let { a -> openCalendarEvent(a, r.ev) } }).padding(vertical = 3.dp)) {
+                                Line("$day${if (r.ev.begin <= nowD) "until " + timeFmt2.format(Date(r.ev.end)) else timeFmt2.format(Date(r.ev.begin))}  ${r.ev.title}", infoC, 13)
+                                if (r.hidden.isNotEmpty()) {
+                                    Line("(${r.hidden} on the AOD)", infoC.copy(alpha = 0.7f), 11)
+                                    HideChip("Show again", infoC, "\u21BA") { CalendarRepo.restore(r.ev); calTick++ }
+                                }
+                            }
+                        }
+                        if (diaryRows.size > diaryShow) HideChip("More", infoC, "\u25BE") { diaryShow += 5 }
+                    }
+                    } else Unit
 
                     "MUSIC" -> { media?.takeIf { Prefs.showMusic && !(it.title + "|" + it.artist == hiddenTrack && !it.playing) }?.let {
                         Line(

@@ -35,7 +35,59 @@ fun niceCalendarName(display: String?, owner: String?): String {
     return raw // an account name is shown in full ("grant@shapps.com"), so two of your diaries can't both read "Grant"
 }
 
+/** One upcoming appointment for the diary panel; [hidden] says why the AOD isn't showing it ("snoozed until 16:50", "removed"), empty if it is. */
+data class DiaryRow(val ev: CalEvent, val hidden: String)
+
 object CalendarRepo {
+    /** Puts a snoozed or removed appointment back. */
+    fun restore(e: CalEvent) {
+        undismiss(e)
+        unsnooze(e)
+    }
+
+    /** Everything coming up (any distance, up to a year), earliest first, with why any of it is hidden. All-day items are left out. */
+    fun upcoming(ctx: Context): List<DiaryRow> {
+        if (ctx.checkSelfPermission(Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) return emptyList()
+        val now = System.currentTimeMillis()
+        val b = CalendarContract.Instances.CONTENT_URI.buildUpon()
+        ContentUris.appendId(b, now)
+        ContentUris.appendId(b, now + 365L * 24 * 3600_000L)
+        val fmt = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
+        return try {
+            ctx.contentResolver.query(
+                b.build(),
+                arrayOf(
+                    CalendarContract.Instances.TITLE, CalendarContract.Instances.BEGIN, CalendarContract.Instances.END, CalendarContract.Instances.ALL_DAY,
+                    CalendarContract.Instances.EVENT_ID, CalendarContract.Instances.CALENDAR_DISPLAY_NAME, CalendarContract.Instances.OWNER_ACCOUNT,
+                    CalendarContract.Instances.VISIBLE, CalendarContract.Instances.SELF_ATTENDEE_STATUS
+                ),
+                null, null, "begin ASC"
+            )?.use { c ->
+                val dismissed = Prefs.dismissedEvents
+                val rows = ArrayList<DiaryRow>()
+                while (c.moveToNext()) {
+                    if (c.getInt(3) == 1 || c.getInt(7) == 0) continue
+                    if (!c.isNull(8) && c.getInt(8) == CalendarContract.Attendees.ATTENDEE_STATUS_DECLINED) continue
+                    val begin = c.getLong(1)
+                    val end = c.getLong(2)
+                    if (end <= now) continue
+                    val id = c.getLong(4)
+                    val snoozed = snoozedUntil(id, begin)
+                    val hidden = when {
+                        key(id, begin) in dismissed -> "removed"
+                        snoozed > now -> "snoozed until ${fmt.format(java.util.Date(snoozed))}"
+                        else -> ""
+                    }
+                    rows.add(DiaryRow(CalEvent(c.getString(0) ?: "(no title)", begin, end, id, niceCalendarName(c.getString(5), c.getString(6))), hidden))
+                    if (rows.size >= 60) break
+                }
+                rows
+            } ?: emptyList()
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
     private fun key(id: Long, begin: Long) = "$id|$begin"
 
     /** Hides this appointment from the AOD (it is not deleted from the calendar). */
