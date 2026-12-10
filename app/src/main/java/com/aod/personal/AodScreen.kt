@@ -167,6 +167,7 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
     var hiddenTrack by remember { mutableStateOf("") }
     var diaryOpen by remember { mutableStateOf(false) }
     var diaryShow by remember { mutableIntStateOf(5) }
+    var diaryPick by remember { mutableStateOf(Prefs.diaryFilter) } // a screen-owned copy, so a tap redraws at once
     var diaryRows by remember { mutableStateOf<List<DiaryRow>>(emptyList()) }
     var readerControls by remember { mutableStateOf(false) }
     val players by NotifRepo.players.collectAsState()
@@ -581,13 +582,13 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                         val nowD = now
                         // Which diary: all of them, or just one (remembered).
                         val diaries = diaryRows.map { it.ev.calendar }.filter { it.isNotBlank() }.distinct()
-                        val filter = Prefs.diaryFilter.takeIf { it in diaries } ?: ""
+                        val filter = diaryPick.takeIf { it in diaries } ?: ""
                         if (diaries.size > 1) FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            HideChip("All", infoC, if (filter.isEmpty()) "\u25CF" else "\u25CB", primary = filter.isEmpty()) { Prefs.diaryFilter = ""; diaryShow = 5 }
-                            diaries.forEach { d -> HideChip(d, infoC, if (filter == d) "\u25CF" else "\u25CB", primary = filter == d) { Prefs.diaryFilter = d; diaryShow = 5 } }
+                            HideChip("All", infoC, if (filter.isEmpty()) "\u25CF" else "\u25CB", primary = filter.isEmpty()) { diaryPick = ""; Prefs.diaryFilter = ""; diaryShow = 5 }
+                            diaries.forEach { d -> HideChip(d, infoC, if (filter == d) "\u25CF" else "\u25CB", primary = filter == d) { diaryPick = d; Prefs.diaryFilter = d; diaryShow = 5 } }
                         }
                         val visibleRows = if (filter.isEmpty()) diaryRows else diaryRows.filter { it.ev.calendar == filter }
                         val shown = visibleRows.take(diaryShow)
