@@ -164,6 +164,9 @@ object Prefs {
     /** One-off: cleared the removed/snoozed appointment lists (they had grown to hide nearly everything). */
     var calResetDone by B("calResetDone", false)
 
+    /** The diary panel shows only this diary (its name); empty = all of them. */
+    var diaryFilter by S("diaryFilter", "")
+
     var dismissedEvents: Set<String>
         get() = sp.getStringSet("dismissedEvents", emptySet())!!.toSet()
         set(v) = sp.edit().putStringSet("dismissedEvents", v).apply()

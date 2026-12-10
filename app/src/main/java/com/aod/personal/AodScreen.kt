@@ -579,7 +579,18 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                     Line(if (diaryOpen) "\uD83D\uDCC5 Diary \u25B4" else "\uD83D\uDCC5 Diary \u25BE", infoC.copy(alpha = 0.75f), 12, Modifier.onTapOnly { diaryOpen = !diaryOpen; diaryShow = 5 }.padding(vertical = 4.dp))
                     if (diaryOpen) {
                         val nowD = now
-                        val shown = diaryRows.take(diaryShow)
+                        // Which diary: all of them, or just one (remembered).
+                        val diaries = diaryRows.map { it.ev.calendar }.filter { it.isNotBlank() }.distinct()
+                        val filter = Prefs.diaryFilter.takeIf { it in diaries } ?: ""
+                        if (diaries.size > 1) FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            HideChip("All", infoC, if (filter.isEmpty()) "\u25CF" else "\u25CB", primary = filter.isEmpty()) { Prefs.diaryFilter = ""; diaryShow = 5 }
+                            diaries.forEach { d -> HideChip(d, infoC, if (filter == d) "\u25CF" else "\u25CB", primary = filter == d) { Prefs.diaryFilter = d; diaryShow = 5 } }
+                        }
+                        val visibleRows = if (filter.isEmpty()) diaryRows else diaryRows.filter { it.ev.calendar == filter }
+                        val shown = visibleRows.take(diaryShow)
                         if (shown.isEmpty()) Line("Nothing coming up", infoC, 13)
                         shown.forEach { r ->
                             val dayDiff = run {
@@ -601,7 +612,7 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                                 }
                             }
                         }
-                        if (diaryRows.size > diaryShow) HideChip("More", infoC, "\u25BE") { diaryShow += 5 }
+                        if (visibleRows.size > diaryShow) HideChip("More", infoC, "\u25BE") { diaryShow += 5 }
                     }
                     } else Unit
 
