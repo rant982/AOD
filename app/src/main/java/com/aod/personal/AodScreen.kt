@@ -587,8 +587,8 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            HideChip("All", infoC, if (filter.isEmpty()) "\u25CF" else "\u25CB", primary = filter.isEmpty()) { diaryPick = ""; Prefs.diaryFilter = ""; diaryShow = 5 }
-                            diaries.forEach { d -> HideChip(d, infoC, if (filter == d) "\u25CF" else "\u25CB", primary = filter == d) { diaryPick = d; Prefs.diaryFilter = d; diaryShow = 5 } }
+                            HideChip("All", infoC, if (filter.isEmpty()) "\u25CF" else "\u25CB", primary = filter.isEmpty()) { diaryPick = ""; Prefs.diaryFilter = ""; diaryShow = 5; calTick++ }
+                            diaries.forEach { d -> HideChip(d, infoC, if (filter == d) "\u25CF" else "\u25CB", primary = filter == d) { diaryPick = d; Prefs.diaryFilter = d; diaryShow = 5; calTick++ } }
                         }
                         val visibleRows = if (filter.isEmpty()) diaryRows else diaryRows.filter { it.ev.calendar == filter }
                         val shown = visibleRows.take(diaryShow)
