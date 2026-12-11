@@ -728,6 +728,16 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                                 val scroll = rememberScrollState()
                                 // A long message gets a window about a third of the screen tall and scrolls inside it.
                                 val maxMsgH = (LocalConfiguration.current.screenHeightDp * 0.34f).dp
+                                if (open && n.sentAt > 0L) {
+                                    val cal = java.util.Calendar.getInstance()
+                                    val sameDay = run {
+                                        val a = java.util.Calendar.getInstance().apply { timeInMillis = n.sentAt }
+                                        a.get(java.util.Calendar.YEAR) == cal.get(java.util.Calendar.YEAR) && a.get(java.util.Calendar.DAY_OF_YEAR) == cal.get(java.util.Calendar.DAY_OF_YEAR)
+                                    }
+                                    val tf = SimpleDateFormat(if (Prefs.use24h) "HH:mm" else "h:mm a", Locale.getDefault())
+                                    val stamp = (if (sameDay) "Today " else SimpleDateFormat("EEE d MMM ", Locale.getDefault()).format(Date(n.sentAt))) + tf.format(Date(n.sentAt))
+                                    Text("Received $stamp", color = dim.copy(alpha = 0.7f), fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(bottom = 2.dp))
+                                }
                                 Text(
                                     "${n.app} · ${if (all) fullTxt else txt}" + if (open && hasMore && !all) " ▾" else "",
                                     color = dim.copy(alpha = if (open) 0.9f else 0.55f), fontSize = if (open) 15.sp else 13.sp,

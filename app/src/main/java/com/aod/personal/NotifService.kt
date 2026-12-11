@@ -211,6 +211,8 @@ class NotifService : NotificationListenerService() {
                 title = ex.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty(),
                 text = (ex.getCharSequence(Notification.EXTRA_TEXT) ?: ex.getCharSequence(Notification.EXTRA_BIG_TEXT))?.toString().orEmpty(),
                 full = fullText(ex),
+                // When it arrived: the time the app stamped on it (for an email, when the email came in), else when it was posted.
+                sentAt = sbn.notification.`when`.takeIf { it > 0L } ?: sbn.postTime,
                 reply = sbn.notification.actions?.firstOrNull { a -> a.remoteInputs?.any { it.allowFreeFormInput } == true },
                 suggestions = suggestionsFor(sbn),
                 // The app's own "Archive" (Gmail and other mail apps): files the message away in the app itself.
