@@ -32,6 +32,8 @@ import java.lang.ref.WeakReference
 object AodState {
     /** True for a while after a touch by day: the AOD is drawn at full brightness instead of the dimmer idle level. */
     val brightTouch = androidx.compose.runtime.mutableStateOf(false)
+    /** Bright surroundings (daylight, a lit room): the night dimming steps aside so the AOD can still be seen. */
+    val ambientBright = androidx.compose.runtime.mutableStateOf(false)
 
     var activity: WeakReference<AodActivity>? = null
     val showing get() = activity?.get() != null
@@ -321,7 +323,12 @@ class AodActivity : ComponentActivity(), SensorEventListener {
         // Never 0: on some phones "lowest" is dark enough to look switched off. 0.02 is dim but still a readable clock.
         val night = Prefs.nightDim && isNightNow(this)
         lastNight = night
-        lp.screenBrightness = if (night) Prefs.nightBrightness.coerceAtLeast(0.02f) else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+        // Night is very dim, so walking into a bright room makes it look switched off: while it's bright around you, light up properly.
+        lp.screenBrightness = when {
+            night && AodState.ambientBright.value -> 1f
+            night -> Prefs.nightBrightness.coerceAtLeast(0.02f)
+            else -> WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+        }
         AodLog.add("brightness night=$night value=${lp.screenBrightness}")
         window.attributes = lp
         if (!preview) NightBrightness.apply(applicationContext, night)
@@ -363,11 +370,12 @@ class AodActivity : ComponentActivity(), SensorEventListener {
         AodLog.add("AOD resumed deviceLocked=${km.isDeviceLocked} keyguard=${km.isKeyguardLocked}")
         handler.removeCallbacks(relaunch)
         if (!preview) handler.post(guard)
+        if (!Prefs.hideCovered && !preview) sm.getDefaultSensor(Sensor.TYPE_LIGHT)?.let { sm.registerListener(this, it, 1_000_000, 2_000_000) }
         if (Prefs.hideCovered) {
             sm.getDefaultSensor(Sensor.TYPE_PROXIMITY)?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL) }
             // Once a second, delivered in batches of up to 10 s, so the sensor doesn't keep the processor busy.
             sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.let { sm.registerListener(this, it, 1_000_000, 10_000_000) }
-            sm.getDefaultSensor(Sensor.TYPE_LIGHT)?.let { sm.registerListener(this, it, 1_000_000, 5_000_000) }
+            sm.getDefaultSensor(Sensor.TYPE_LIGHT)?.let { sm.registerListener(this, it, 1_000_000, 2_000_000) }
         }
     }
 
@@ -523,6 +531,14 @@ class AodActivity : ComponentActivity(), SensorEventListener {
             }
             Sensor.TYPE_LIGHT -> {
                 lux = e.values[0]
+                // Bright around you (about a lit room or more) lifts the night dimming; it drops back once it's clearly dimmer again.
+                val was = AodState.ambientBright.value
+                val brightNow = if (was) lux >= 60f else lux >= 150f
+                if (brightNow != was) {
+                    AodState.ambientBright.value = brightNow
+                    AodLog.add("ambient light ${lux.toInt()} lux: night dimming ${if (brightNow) "lifted" else "back"}")
+                    if (lastNight) applyBrightness()
+                }
                 darkSince = if (lux <= 3f) (if (darkSince == 0L) System.currentTimeMillis() else darkSince) else 0L
             }
         }

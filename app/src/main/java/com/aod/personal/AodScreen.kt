@@ -286,6 +286,7 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
     // Night: dim by the night level. By day: idle at a fraction of full brightness (saves battery on OLED), full for a while after a touch.
     val touched = AodState.brightTouch.value
     val dimK = when {
+        night && Prefs.nightDim && AodState.ambientBright.value -> 1f
         night && Prefs.nightDim -> Prefs.nightContent.coerceIn(0.05f, 1f)
         !night && !touched && Prefs.dayDim < 0.98f -> Prefs.dayDim.coerceIn(0.2f, 1f)
         else -> 1f
