@@ -124,6 +124,12 @@ private fun SettingsScreen() {
         owner.lifecycle.addObserver(o)
         onDispose { owner.lifecycle.removeObserver(o) }
     }
+    // Just after an update the AOD service and the helper services take a few seconds to come back, so the first check can be stale.
+    // Re-run the checks by themselves: every second for a few seconds, then every 15 s while this screen is showing.
+    LaunchedEffect(Unit) {
+        repeat(8) { kotlinx.coroutines.delay(1000); tick++ }
+        while (true) { kotlinx.coroutines.delay(15_000); tick++ }
+    }
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { tick++ }
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
