@@ -167,8 +167,8 @@ object CalendarRepo {
                     }
                     seen.append("\n  ${fmt.format(java.util.Date(begin))} ${title.take(24)} [${c.getString(5)}]").append(if (why.isEmpty()) "" else " - $why")
                     val cal = niceCalendarName(c.getString(5), c.getString(6))
-                    // Following one chosen diary: appointments from the others aren't shown on the line.
-                    if (why.isEmpty() && Prefs.diaryFilter.isNotEmpty() && cal != Prefs.diaryFilter) { seen.append(" - other diary"); continue }
+                    // Following the chosen diaries: appointments from the others aren't shown on the line.
+                    if (why.isEmpty() && Prefs.diaryPicks.isNotEmpty() && cal !in Prefs.diaryPicks) { seen.append(" - other diary"); continue }
                     if (why.isEmpty()) keep.add(CalEvent(title, begin, end, c.getLong(4), niceCalendarName(c.getString(5), c.getString(6))))
                 }
                 AodLog.limited("calendar", 5 * 60_000L, "calendar: ${keep.size} usable$seen")

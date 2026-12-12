@@ -167,7 +167,7 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
     var hiddenTrack by remember { mutableStateOf("") }
     var diaryOpen by remember { mutableStateOf(false) }
     var diaryShow by remember { mutableIntStateOf(5) }
-    var diaryPick by remember { mutableStateOf(Prefs.diaryFilter) } // a screen-owned copy, so a tap redraws at once
+    var diaryPick by remember { mutableStateOf(Prefs.diaryPicks) } // a screen-owned copy, so a tap redraws at once
     var diaryRows by remember { mutableStateOf<List<DiaryRow>>(emptyList()) }
     var readerControls by remember { mutableStateOf(false) }
     val players by NotifRepo.players.collectAsState()
@@ -583,15 +583,22 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                         val nowD = now
                         // Which diary: all of them, or just one (remembered).
                         val diaries = diaryRows.map { it.ev.calendar }.filter { it.isNotBlank() }.distinct()
-                        val filter = diaryPick.takeIf { it in diaries } ?: ""
+                        val picks = diaryPick.filter { it in diaries }.toSet() // none = every diary
                         if (diaries.size > 1) FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            HideChip("All", infoC, if (filter.isEmpty()) "\u25CF" else "\u25CB", primary = filter.isEmpty()) { diaryPick = ""; Prefs.diaryFilter = ""; diaryShow = 5; calTick++ }
-                            diaries.forEach { d -> HideChip(d, infoC, if (filter == d) "\u25CF" else "\u25CB", primary = filter == d) { diaryPick = d; Prefs.diaryFilter = d; diaryShow = 5; calTick++ } }
+                            HideChip("All", infoC, if (picks.isEmpty()) "\u25CF" else "\u25CB", primary = picks.isEmpty()) { diaryPick = emptySet(); Prefs.diaryPicks = emptySet(); diaryShow = 5; calTick++ }
+                            // Tap any number of diaries to follow just those; tap one again to drop it.
+                            diaries.forEach { d ->
+                                val on = d in picks
+                                HideChip(d, infoC, if (on) "\u2611" else "\u2610", primary = on) {
+                                    val next = if (on) picks - d else picks + d
+                                    diaryPick = next; Prefs.diaryPicks = next; diaryShow = 5; calTick++
+                                }
+                            }
                         }
-                        val visibleRows = if (filter.isEmpty()) diaryRows else diaryRows.filter { it.ev.calendar == filter }
+                        val visibleRows = if (picks.isEmpty()) diaryRows else diaryRows.filter { it.ev.calendar in picks }
                         val shown = visibleRows.take(diaryShow)
                         if (shown.isEmpty()) Line("Nothing coming up", infoC, 13)
                         shown.forEach { r ->

@@ -167,6 +167,11 @@ object Prefs {
     /** The diary panel shows only this diary (its name); empty = all of them. */
     var diaryFilter by S("diaryFilter", "")
 
+    /** The chosen diaries (empty = all), stored as names separated by a line break. */
+    var diaryPicks: Set<String>
+        get() = diaryFilter.split('\n').filter { it.isNotBlank() }.toSet()
+        set(v) { diaryFilter = v.joinToString("\n") }
+
     var dismissedEvents: Set<String>
         get() = sp.getStringSet("dismissedEvents", emptySet())!!.toSet()
         set(v) = sp.edit().putStringSet("dismissedEvents", v).apply()
