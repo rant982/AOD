@@ -319,6 +319,9 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
 
     val activity = ctx as? Activity
     var expanded by remember { mutableStateOf<String?>(null) }
+    val pageScroll = rememberScrollState()
+    // Opening an alert scrolls back to the top, where the clock is.
+    LaunchedEffect(expanded) { pageScroll.scrollTo(0) }
     var showVersion by remember { mutableStateOf(true) }
     // "Hidden WhatsApp. Undo": shown for 7 seconds after a Never-this-app / Never-this-notification tap. No confirmation is ever asked.
     var undo by remember { mutableStateOf<UndoInfo?>(null) }
@@ -459,6 +462,8 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                 .fillMaxSize()
                 .systemBarsPadding()
                 .imePadding()
+                // Alert open: if everything is too tall for the screen, the page scrolls so no text is ever stuck off the bottom.
+                .then(if (expanded != null) Modifier.verticalScroll(pageScroll) else Modifier)
                 .padding(24.dp)
                 .offset { shiftAnim }
                 .graphicsLayer { alpha = dimK },
@@ -467,6 +472,8 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(Prefs.blockGap.dp, if (expanded != null) Alignment.Top else Alignment.CenterVertically)
         ) {
             val order = remember { Prefs.orderList() }
+            // With an alert open the clock shrinks to make room for the message and its buttons.
+            val scale = Prefs.clockScale * (if (expanded != null) 0.5f else 1f)
             val h = SimpleDateFormat(if (Prefs.use24h) "HH" else "h", Locale.getDefault()).format(Date(now))
             val m = SimpleDateFormat("mm", Locale.getDefault()).format(Date(now))
             val hourC = colorOr(Prefs.clockColor, accent)
