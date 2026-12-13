@@ -507,6 +507,10 @@ private fun SettingsScreen() {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     var swipe by remember { mutableStateOf(Prefs.openSwipe) }
                     SwitchRow("Leave the AOD with one swipe up on the clock, an icon or the calendar line (instead of tapping)", swipe) { swipe = it; Prefs.openSwipe = it }
+                    if (swipe) {
+                        var any by remember { mutableStateOf(Prefs.swipeAnywhere) }
+                        SwitchRow("Swipe up anywhere on the screen (not just on the clock, icons or calendar line). Easier, but a bump in a pocket is more likely to count", any) { any = it; Prefs.swipeAnywhere = it }
+                    }
                     if (!swipe) Chips("Taps to leave the AOD (clock, icons, calendar line)", listOf("2 taps", "3 taps"), taps - 2) { taps = it + 2; Prefs.openTaps = it + 2 }
                 }
             }

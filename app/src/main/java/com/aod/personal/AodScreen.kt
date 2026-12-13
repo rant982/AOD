@@ -39,6 +39,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.runtime.mutableIntStateOf
@@ -366,10 +369,33 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
     }
 
 
+    val anywherePx = with(LocalDensity.current) { 160.dp.toPx() }
     Box(
         Modifier
             .fillMaxSize()
             .background(Color.Black)
+            // Swipe anywhere (an opt-in): one long, mostly vertical, single-finger swipe up, only while no alert is open
+            // (an open alert scrolls instead). Watches the touches without taking them, so taps elsewhere still work.
+            .then(
+                if (Prefs.openSwipe && Prefs.swipeAnywhere && !covered) Modifier.pointerInput(Unit) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        val start = down.position
+                        var dx = 0f
+                        var dy = 0f
+                        var multi = false
+                        while (true) {
+                            val ev = awaitPointerEvent(PointerEventPass.Initial)
+                            if (ev.changes.size > 1) multi = true
+                            val c = ev.changes.first()
+                            dx = c.position.x - start.x
+                            dy = c.position.y - start.y
+                            if (!c.pressed) break
+                        }
+                        if (!multi && expanded == null && -dy > anywherePx && Math.abs(dx) < -dy * 0.6f) onWake()
+                    }
+                } else Modifier
+            )
             .drawBehind {
                 if (edge.value > 0f) drawRoundRect(
                     brush = Brush.sweepGradient(listOf(accent, Color.Cyan, Color.Magenta, accent)),
