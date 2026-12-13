@@ -483,6 +483,8 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                 }
             }
         }
+        // Festive theme (December): snow and a string of lights behind everything.
+        if (!covered && side == 0 && Holiday.active(now)) HolidayLayer(now, touched, accent, Modifier.fillMaxSize().graphicsLayer { alpha = dimK })
         if (!covered && side == 0) Column(
             Modifier
                 .fillMaxSize()
@@ -532,6 +534,7 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
             val reading = showFull != null && showFull == expanded
             val replyingNow = replying != null && replying == expanded
             // Blocks are drawn in the order chosen in Settings.
+            if (Holiday.active(now) && expanded == null && !reading && !replyingNow) Line(Holiday.greeting(now), infoC, 15, Modifier.padding(top = 18.dp))
             order.forEachIndexed { idx, key ->
                 if (reading && key in setOf("BATTERY", "WEATHER", "CALENDAR", "MUSIC")) return@forEachIndexed
                 if (replyingNow && key != "NOTIFS") return@forEachIndexed // typing a reply: only the message and the reply box

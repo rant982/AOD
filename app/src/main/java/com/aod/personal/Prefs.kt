@@ -68,6 +68,8 @@ object Prefs {
     }
 
     var enabled by B("enabled", false)
+    /** The Christmas and Hanukkah theme: snow, lights and a greeting, through December. */
+    var holiday by B("holiday", true)
 
     /** Setup steps the app cannot detect, which the user has confirmed doing ("autostart", "bgpower", "recentslock"). */
     var confirmedSteps: Set<String>
