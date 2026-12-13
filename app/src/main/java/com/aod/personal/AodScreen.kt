@@ -784,6 +784,7 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                                 }
                             }
                         }
+                    }
                     } else Unit
 
                     "MUSIC" -> { media?.takeIf { Prefs.showMusic && !(it.title + "|" + it.artist == hiddenTrack && !it.playing) }?.let {
