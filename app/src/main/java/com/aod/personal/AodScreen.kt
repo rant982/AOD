@@ -356,6 +356,33 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
             updateAvail = null
         }
     }
+    // A newer build: look every half hour in the background and, while one is waiting, flash the notice in the top-right corner every few minutes.
+    var pendingUpdate by remember { mutableStateOf<Updater.Latest?>(null) }
+    val coveredNow by rememberUpdatedState(covered)
+    val nightNow by rememberUpdatedState(night)
+    val openNow by rememberUpdatedState(expanded)
+    LaunchedEffect(Unit) {
+        delay(20_000)
+        while (true) {
+            if (!coveredNow) {
+                val (l, err) = withContext(Dispatchers.IO) { Updater.check() }
+                pendingUpdate = if (err == null && l != null && l.build > Updater.installedBuild(ctx)) l else null
+            }
+            delay(30 * 60_000L)
+        }
+    }
+    LaunchedEffect(pendingUpdate) {
+        val l = pendingUpdate ?: return@LaunchedEffect
+        while (true) {
+            if (!coveredNow && !nightNow && updateMsg == null && openNow == null) {
+                updateAvail = l
+                updateMsg = "Update ${l.name} ready \u2013 tap here"
+                delay(12_000)
+                if (updateAvail === l) { updateMsg = null; updateAvail = null }
+            }
+            delay(5 * 60_000L)
+        }
+    }
     fun checkForUpdate() {
         updateAvail = null
         updateMsg = "Checking for updates\u2026"
