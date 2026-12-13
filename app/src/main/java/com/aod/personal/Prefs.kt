@@ -215,6 +215,8 @@ object Prefs {
 
     /** Taps needed on the clock / an icon / a calendar line to leave the AOD: 2 or 3. */
     var openTaps by I("openTaps", 2)
+    /** Leave the AOD with one swipe up on the clock / an icon / a calendar line, instead of tapping several times. */
+    var openSwipe by B("openSwipe", false)
     var powerOff by B("powerOff", false)
 
     /** At night, also lower the phone's own brightness so a lock-screen flash between AOD runs is dim. */

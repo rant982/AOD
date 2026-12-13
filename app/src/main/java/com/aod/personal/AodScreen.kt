@@ -1025,7 +1025,24 @@ private fun Modifier.tapOrTriple(onTap: () -> Unit, onTriple: () -> Unit, taps: 
     val pending = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
     // For a 2-tap setting the second tap must come within 0.6 s; otherwise within 0.8 s.
     val gap = if (taps == 2) 600L else 800L
-    pointerInput(Unit) {
+    val swipeMode = Prefs.openSwipe
+    val swipePx = with(LocalDensity.current) { 90.dp.toPx() }
+    val swipeModifier = if (!swipeMode) Modifier else Modifier.pointerInput(Unit) {
+        // One deliberate swipe up does what several taps do. A short or sideways movement does nothing.
+        var dy = 0f
+        var dx = 0f
+        androidx.compose.foundation.gestures.detectVerticalDragGestures(
+            onDragStart = { dy = 0f; dx = 0f },
+            onDragEnd = { if (-dy > swipePx) triple() },
+            onDragCancel = { dy = 0f }
+        ) { change, amount -> dy += amount; change.consume() }
+    }
+    swipeModifier.pointerInput(swipeMode) {
+        if (swipeMode) {
+            // Swipe mode: a tap is just a tap (select, show more); the swipe is what leaves the AOD.
+            detectTapGestures(onTap = { tap() })
+            return@pointerInput
+        }
         detectTapGestures(onTap = {
             val t = System.currentTimeMillis()
             times.removeAll { t - it > gap }
