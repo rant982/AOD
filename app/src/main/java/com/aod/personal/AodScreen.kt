@@ -436,7 +436,7 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
             ) {
                 androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     if (Prefs.clockStyle == 3) {
-                        AnalogClock(now, Prefs.analogFace, hC, mC, infoC, minOf(maxWidth, maxHeight) * 0.9f)
+                        AnalogClock(now, Prefs.analogFace, hC, mC, colorOr(Prefs.infoColor, dim), minOf(maxWidth, maxHeight) * 0.9f)
                     } else {
                         val hh = SimpleDateFormat(if (Prefs.use24h) "HH" else "h", Locale.getDefault()).format(Date(now))
                         val mm = SimpleDateFormat("mm", Locale.getDefault()).format(Date(now))
