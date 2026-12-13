@@ -15,12 +15,15 @@ import androidx.compose.ui.unit.dp
 import java.util.Calendar
 import kotlin.math.sin
 
-/** The festive theme: Christmas and Hanukkah, through December into early January. Switch off in Settings. */
+/** The festive theme: Christmas time and Hanukkah. Switch off in Settings. */
 object Holiday {
     fun active(now: Long): Boolean {
         if (!Prefs.holiday) return false
         val c = Calendar.getInstance().apply { timeInMillis = now }
-        return c.get(Calendar.MONTH) == Calendar.DECEMBER || (c.get(Calendar.MONTH) == Calendar.JANUARY && c.get(Calendar.DAY_OF_MONTH) <= 6) || hanukkahDay(now) > 0
+        // Christmas time only (18 December to New Year's Day), and on each day of Hanukkah. Back by itself every year.
+        val christmasTime = c.get(Calendar.MONTH) == Calendar.DECEMBER && c.get(Calendar.DAY_OF_MONTH) >= 18 ||
+            c.get(Calendar.MONTH) == Calendar.JANUARY && c.get(Calendar.DAY_OF_MONTH) <= 1
+        return christmasTime || hanukkahDay(now) > 0
     }
 
     /** Which day of Hanukkah it is (1 to 8), or 0. Uses the Hebrew calendar, so it is right every year. */

@@ -339,7 +339,7 @@ private fun SettingsScreen() {
                     }
                 }
             }
-            item { SwitchRow("Festive theme: snow, lights and a Christmas and Hanukkah greeting through December", Prefs.holiday) { Prefs.holiday = it } }
+            item { SwitchRow("Festive theme: snow, lights and a greeting, shown by itself at Christmas time (18 Dec to 1 Jan) and during Hanukkah", Prefs.holiday) { Prefs.holiday = it } }
             item { SwitchRow("Turn the phone on its side for a full-screen bedside clock", Prefs.landscapeClock) { Prefs.landscapeClock = it } }
             item {
                 var font by remember { mutableIntStateOf(Prefs.font) }
