@@ -34,6 +34,8 @@ object AodState {
     val brightTouch = androidx.compose.runtime.mutableStateOf(false)
     /** Bright surroundings (daylight, a lit room): the night dimming steps aside so the AOD can still be seen. */
     val ambientBright = androidx.compose.runtime.mutableStateOf(false)
+    /** Phone on its side: 0 = upright, 1 = turned so content rotates clockwise, -1 = anticlockwise. */
+    val landscape = androidx.compose.runtime.mutableIntStateOf(0)
 
     var activity: WeakReference<AodActivity>? = null
     val showing get() = activity?.get() != null
@@ -137,10 +139,17 @@ class AodActivity : ComponentActivity(), SensorEventListener {
     private var proxSeen = false
     private var nearSince = 0L
     private var accZ = 0f
+    private var accX = 0f
+    private var accY = 0f
     private val applyAccel = Runnable {
         // Hysteresis: once face-down, only count as face-up again past -5.5, so a phone resting near the edge doesn't flicker.
         down = if (down) accZ < -5.5f else accZ < -7f
         upright = Math.abs(accZ) < 6.5f
+        // On its side (not flat, not upright): x carries gravity. Hysteresis so it doesn't flick at the edge.
+        val was = AodState.landscape.intValue
+        val limit = if (was != 0) 5.5f else 7f
+        AodState.landscape.intValue = if (!preview && Prefs.landscapeClock && Math.abs(accX) > limit && Math.abs(accY) < 5f && Math.abs(accZ) < 6.5f) (if (accX > 0) 1 else -1) else 0
+        if (AodState.landscape.intValue != was) AodLog.add("turned ${if (AodState.landscape.intValue == 0) "upright: normal AOD" else "on its side: big clock"}")
         updateCovered()
     }
     private var lux = -1f
@@ -525,6 +534,8 @@ class AodActivity : ComponentActivity(), SensorEventListener {
                 // The sensor delivers its readings in batches, so a burst arrives at once. Act on the last one only (after 150 ms)
                 // instead of flicking covered/uncovered for every reading in the burst.
                 accZ = e.values[2]
+                accX = e.values[0]
+                accY = e.values[1]
                 handler.removeCallbacks(applyAccel)
                 handler.postDelayed(applyAccel, 150)
                 return

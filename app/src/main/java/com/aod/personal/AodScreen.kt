@@ -97,6 +97,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -409,7 +410,50 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                 modifier = Modifier.padding(12.dp)
             )
         }
-        if (!covered) Column(
+        // On its side: the whole screen is the time, like a bedside clock (turned so it reads the right way up).
+        val side = AodState.landscape.intValue
+        if (!covered && side != 0) {
+            val hC = colorOr(Prefs.clockColor, accent)
+            val mC = when {
+                Prefs.clockMinColor != 0 -> Color(Prefs.clockMinColor)
+                Prefs.clockStyle == 0 -> hC
+                else -> hC.copy(alpha = 0.65f)
+            }
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .offset { shiftAnim }
+                    .graphicsLayer { alpha = dimK }
+                    .layout { measurable, c ->
+                        // Lay it out as if the screen were the other way round, then turn it.
+                        val p = measurable.measure(androidx.compose.ui.unit.Constraints(maxWidth = c.maxHeight, maxHeight = c.maxWidth))
+                        layout(c.maxWidth, c.maxHeight) {
+                            p.placeWithLayer((c.maxWidth - p.width) / 2, (c.maxHeight - p.height) / 2) { rotationZ = if (side > 0) 90f else -90f }
+                        }
+                    }
+                    .tapOrTriple(onTap = {}, onTriple = onWake),
+                contentAlignment = Alignment.Center
+            ) {
+                androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    if (Prefs.clockStyle == 3) {
+                        AnalogClock(now, Prefs.analogFace, hC, mC, infoC, minOf(maxWidth, maxHeight) * 0.9f)
+                    } else {
+                        val hh = SimpleDateFormat(if (Prefs.use24h) "HH" else "h", Locale.getDefault()).format(Date(now))
+                        val mm = SimpleDateFormat("mm", Locale.getDefault()).format(Date(now))
+                        // As big as fits: five characters across, or the height.
+                        val sz = minOf(maxWidth.value / 3.0f, maxHeight.value * 0.95f).sp
+                        Text(
+                            buildAnnotatedString {
+                                withStyle(SpanStyle(color = hC)) { append(hh) }
+                                withStyle(SpanStyle(color = mC)) { append(":$mm") }
+                            },
+                            fontFamily = family, fontWeight = FontWeight.Light, fontSize = sz, maxLines = 1, softWrap = false
+                        )
+                    }
+                }
+            }
+        }
+        if (!covered && side == 0) Column(
             Modifier
                 .fillMaxSize()
                 .systemBarsPadding()
@@ -464,6 +508,7 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                         // Triple-tap the clock to reach the lock screen. Nothing else on the screen unlocks.
                         Box(Modifier.tapOrTriple(onTap = {}, onTriple = onWake).padding(8.dp)) {
                             when (Prefs.clockStyle) {
+                                3 -> AnalogClock(now, Prefs.analogFace, hourC, minC, infoC, (230 * scale).dp)
                                 0 -> Text(
                                     buildAnnotatedString {
                                         withStyle(SpanStyle(color = hourC)) { append(h) }

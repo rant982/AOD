@@ -79,7 +79,11 @@ object Prefs {
     var lastStart by S("lastStart", "")
 
     // Appearance
-    var clockStyle by I("clockStyle", 0)
+    var clockStyle by I("clockStyle", 0) // 0 single line, 1 stacked, 2 bold + light, 3 analog
+    /** Which analog face (see ANALOG_FACES). */
+    var analogFace by I("analogFace", 0)
+    /** Phone turned on its side: the whole screen becomes a big bedside clock. */
+    var landscapeClock by B("landscapeClock", true)
     var font by I("font", 0)
     var use24h by B("use24h", true)
     var hue by F("hue", 0f)

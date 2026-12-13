@@ -331,8 +331,15 @@ private fun SettingsScreen() {
         if (openSec == "Clock") {
             item {
                 var style by remember { mutableIntStateOf(Prefs.clockStyle) }
-                Chips("Style", listOf("Single line", "Stacked", "Bold + light"), style) { style = it; Prefs.clockStyle = it }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Chips("Style", listOf("Single line", "Stacked", "Bold + light", "Analog"), style) { style = it; Prefs.clockStyle = it }
+                    if (style == 3) {
+                        var face by remember { mutableIntStateOf(Prefs.analogFace) }
+                        Chips("Analog face", ANALOG_FACES, face) { face = it; Prefs.analogFace = it }
+                    }
+                }
             }
+            item { SwitchRow("Turn the phone on its side for a full-screen bedside clock", Prefs.landscapeClock) { Prefs.landscapeClock = it } }
             item {
                 var font by remember { mutableIntStateOf(Prefs.font) }
                 Chips("Font", listOf("Sans", "Serif", "Mono", "Script"), font) { font = it; Prefs.font = it }
@@ -873,7 +880,7 @@ private fun SettingsPreview() {
             if (Prefs.logoMode == 2 && Prefs.logoText.isNotBlank()) {
                 Text(Prefs.logoText, color = colorOr(Prefs.logoColor, accent.copy(alpha = 0.8f)), fontSize = 13.sp)
             }
-            Text(
+            if (Prefs.clockStyle == 3) AnalogClock(System.currentTimeMillis(), Prefs.analogFace, hourC, minC, infoC, (90 * Prefs.clockScale).dp) else Text(
                 androidx.compose.ui.text.buildAnnotatedString {
                     withStyle(androidx.compose.ui.text.SpanStyle(color = hourC, fontWeight = weightHour)) { append("08") }
                     withStyle(androidx.compose.ui.text.SpanStyle(color = minC, fontWeight = androidx.compose.ui.text.font.FontWeight.Light)) { append(":44") }
