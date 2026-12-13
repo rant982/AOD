@@ -460,6 +460,7 @@ private fun SettingsScreen() {
                 }
             }
             item { SwitchRow("Next calendar event", Prefs.showCalendar) { Prefs.showCalendar = it } }
+            item { DiaryColours() }
             item {
                 var cs by remember { mutableIntStateOf(Prefs.calendarStyle) }
                 Chips("Calendar line", listOf("Name, time and title (tap for end time)", "Always full detail"), cs) { cs = it; Prefs.calendarStyle = it }
@@ -666,6 +667,39 @@ private fun BlockedAppsDialog(onClose: () -> Unit) {
 }
 
 private fun todo0(checks: List<Check>) = checks.count { !it.ok && it.level == 1 }
+
+/** Pick a colour for each diary (otherwise it uses its own colour from the calendar app, e.g. Gmail or Outlook). */
+@Composable
+private fun DiaryColours() {
+    val ctx = LocalContext.current
+    val diaries = remember { CalendarRepo.diaries(ctx) }
+    var changed by remember { mutableIntStateOf(0) }
+    if (diaries.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Diary colours", style = MaterialTheme.typography.titleSmall)
+        Text("Each diary uses the colour it has in your calendar app, unless you choose one here.", style = MaterialTheme.typography.bodySmall)
+        diaries.forEach { (name, own) ->
+            @Suppress("UNUSED_EXPRESSION") changed
+            val shown = Color(diaryColor(name, own))
+            val chosen = Prefs.diaryColors.firstOrNull { it.startsWith("$name\u0001") }?.substringAfter('\u0001')?.toIntOrNull()
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(14.dp).background(shown, androidx.compose.foundation.shape.CircleShape))
+                Text(name, Modifier.padding(start = 8.dp).weight(1f))
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton({ Prefs.setDiaryColor(name, null); changed++ }, enabled = chosen != null) { Text("Calendar's own") }
+                DIARY_PALETTE.forEach { c ->
+                    Box(
+                        Modifier.size(34.dp)
+                            .background(Color(c), androidx.compose.foundation.shape.CircleShape)
+                            .border(if (chosen == c) 3.dp else 0.dp, MaterialTheme.colorScheme.primary, androidx.compose.foundation.shape.CircleShape)
+                            .clickable { Prefs.setDiaryColor(name, c); changed++ }
+                    )
+                }
+            }
+        }
+    }
+}
 
 @Composable
 private fun SectionHeader(t: String, open: Boolean, onClick: () -> Unit) {

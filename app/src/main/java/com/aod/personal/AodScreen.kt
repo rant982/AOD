@@ -60,6 +60,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
@@ -172,7 +174,6 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
     var mediaControls by remember { mutableStateOf(false) }
     var hiddenTrack by remember { mutableStateOf("") }
     var diaryOpen by remember { mutableStateOf(false) }
-    var diaryShow by remember { mutableIntStateOf(5) }
     var diaryPick by remember { mutableStateOf(Prefs.diaryPicks) } // a screen-owned copy, so a tap redraws at once
     var diaryRows by remember { mutableStateOf<List<DiaryRow>>(emptyList()) }
     var readerControls by remember { mutableStateOf(false) }
@@ -225,12 +226,15 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
         }
     }
 
+    val diaryScroll = rememberScrollState()
     LaunchedEffect(diaryOpen, calTick) {
+        if (diaryOpen) diaryRows = withContext(Dispatchers.IO) { CalendarRepo.upcoming(ctx) }
+    }
+    // The panel closes itself 30 s after the last time you touched it (scrolling counts).
+    LaunchedEffect(diaryOpen, diaryScroll.value / 30, diaryPick, calTick) {
         if (diaryOpen) {
-            diaryRows = withContext(Dispatchers.IO) { CalendarRepo.upcoming(ctx) }
             delay(30_000L)
             diaryOpen = false
-            diaryShow = 5
         }
     }
 
@@ -706,51 +710,80 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                     }
                     // The diary: always there, whatever the calendar line is (or isn't) showing. Tap to list what's coming up.
                     val timeFmt2 = SimpleDateFormat(if (Prefs.use24h) "HH:mm" else "h:mm a", Locale.getDefault())
-                    Line(if (diaryOpen) "\uD83D\uDCC5 Diary \u25B4" else "\uD83D\uDCC5 Diary \u25BE", infoC.copy(alpha = 0.75f), 12, Modifier.onTapOnly { diaryOpen = !diaryOpen; diaryShow = 5 }.padding(vertical = 4.dp))
+                    Line(if (diaryOpen) "\uD83D\uDCC5 Diary \u25B4" else "\uD83D\uDCC5 Diary \u25BE", infoC.copy(alpha = 0.75f), 12, Modifier.onTapOnly { diaryOpen = !diaryOpen }.padding(vertical = 4.dp))
                     if (diaryOpen) {
                         val nowD = now
-                        // Which diary: all of them, or just one (remembered).
+                        // Which diary: all of them, or any number (remembered). Each has its own colour.
                         val diaries = diaryRows.map { it.ev.calendar }.filter { it.isNotBlank() }.distinct()
                         val picks = diaryPick.filter { it in diaries }.toSet() // none = every diary
+                        val colourOf = diaryRows.associate { it.ev.calendar to it.color }
+                        fun short(d: String) = if (d.contains('@') && diaries.count { x -> x.substringBefore('@') == d.substringBefore('@') } == 1) d.substringBefore('@') else d
                         if (diaries.size > 1) FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            HideChip("All", infoC, if (picks.isEmpty()) "\u25CF" else "\u25CB", primary = picks.isEmpty()) { diaryPick = emptySet(); Prefs.diaryPicks = emptySet(); diaryShow = 5; calTick++ }
+                            HideChip("All", infoC, if (picks.isEmpty()) "\u25CF" else "\u25CB", primary = picks.isEmpty()) { diaryPick = emptySet(); Prefs.diaryPicks = emptySet(); calTick++ }
                             // Tap any number of diaries to follow just those; tap one again to drop it.
                             diaries.forEach { d ->
                                 val on = d in picks
-                                HideChip(d, infoC, if (on) "\u2611" else "\u2610", primary = on) {
+                                HideChip(short(d), Color(colourOf[d] ?: 0xFFFFFFFF.toInt()), if (on) "\u2611" else "\u2610", primary = on) {
                                     val next = if (on) picks - d else picks + d
-                                    diaryPick = next; Prefs.diaryPicks = next; diaryShow = 5; calTick++
+                                    diaryPick = next; Prefs.diaryPicks = next; calTick++
                                 }
                             }
                         }
                         val visibleRows = if (picks.isEmpty()) diaryRows else diaryRows.filter { it.ev.calendar in picks }
-                        val shown = visibleRows.take(diaryShow)
-                        if (shown.isEmpty()) Line("Nothing coming up", infoC, 13)
-                        shown.forEach { r ->
-                            val dayDiff = run {
-                                val a = java.util.Calendar.getInstance().apply { timeInMillis = nowD; set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0) }
-                                val b2 = java.util.Calendar.getInstance().apply { timeInMillis = r.ev.begin; set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0) }
-                                Math.round((b2.timeInMillis - a.timeInMillis) / 86_400_000.0).toInt()
-                            }
-                            val day = when {
-                                r.ev.begin <= nowD -> "Now "
-                                dayDiff <= 0 -> ""
-                                dayDiff == 1 -> "Tomorrow "
-                                else -> SimpleDateFormat("EEE d MMM ", Locale.getDefault()).format(Date(r.ev.begin))
-                            }
-                            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.tapOrTriple(onTap = {}, onTriple = { activity?.let { a -> openCalendarEvent(a, r.ev) } }).padding(vertical = 3.dp)) {
-                                Line("$day${if (r.ev.begin <= nowD) "until " + timeFmt2.format(Date(r.ev.end)) else timeFmt2.format(Date(r.ev.begin))}  ${r.ev.title}", infoC, 13)
-                                if (r.hidden.isNotEmpty()) {
-                                    Line("(${r.hidden} on the AOD)", infoC.copy(alpha = 0.7f), 11)
-                                    HideChip("Show again", infoC, "\u21BA") { CalendarRepo.restore(r.ev); calTick++ }
+                        if (visibleRows.isEmpty()) Line("Nothing coming up", infoC, 13)
+                        // A scroll window: swipe the list to look as far ahead as you like.
+                        val dayStart = { ms: Long -> java.util.Calendar.getInstance().apply { timeInMillis = ms; set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0) }.timeInMillis }
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.42f).dp)
+                                .verticalScroll(diaryScroll)
+                                .padding(horizontal = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            var lastDay = -1L
+                            visibleRows.forEach { r ->
+                                val d0 = dayStart(maxOf(r.ev.begin, nowD))
+                                val dayDiff = Math.round((d0 - dayStart(nowD)) / 86_400_000.0).toInt()
+                                if (d0 != lastDay) {
+                                    lastDay = d0
+                                    val head = when {
+                                        dayDiff <= 0 -> "Today"
+                                        dayDiff == 1 -> "Tomorrow"
+                                        else -> SimpleDateFormat("EEEE d MMM", Locale.getDefault()).format(Date(d0)) +
+                                            "  \u00B7  " + (if (dayDiff >= 14) "in ${dayDiff / 7} weeks" else "in $dayDiff days")
+                                    }
+                                    Text(head, color = infoC, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp, bottom = 2.dp))
+                                }
+                                val faded = r.hidden.isNotEmpty()
+                                Row(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .tapOrTriple(onTap = {}, onTriple = { activity?.let { a -> openCalendarEvent(a, r.ev) } }, swipeOpens = false, onLong = { activity?.let { a -> openCalendarEvent(a, r.ev) } })
+                                        .padding(vertical = 3.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(Modifier.size(9.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(r.color).copy(alpha = if (faded) 0.4f else 1f)))
+                                    Text(
+                                        if (r.ev.begin <= nowD) "now" else timeFmt2.format(Date(r.ev.begin)),
+                                        color = infoC.copy(alpha = if (faded) 0.5f else 1f), fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(start = 8.dp).width(52.dp)
+                                    )
+                                    Column(Modifier.weight(1f)) {
+                                        Text(r.ev.title, color = infoC.copy(alpha = if (faded) 0.5f else 1f), fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                        if (faded) Text(r.hidden + " on the AOD", color = infoC.copy(alpha = 0.55f), fontSize = 10.sp)
+                                    }
+                                    if (faded) Text(
+                                        "\u21BA Show",
+                                        color = infoC, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.onTapOnly { CalendarRepo.restore(r.ev); calTick++ }.padding(start = 8.dp, top = 6.dp, bottom = 6.dp, end = 4.dp)
+                                    )
                                 }
                             }
                         }
-                        if (visibleRows.size > diaryShow) HideChip("More", infoC, "\u25BE") { diaryShow += 5 }
-                    }
                     } else Unit
 
                     "MUSIC" -> { media?.takeIf { Prefs.showMusic && !(it.title + "|" + it.artist == hiddenTrack && !it.playing) }?.let {

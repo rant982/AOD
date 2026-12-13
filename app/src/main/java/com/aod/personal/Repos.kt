@@ -29,6 +29,23 @@ object NotifRepo {
     val events = MutableSharedFlow<String>(extraBufferCapacity = 4)
 }
 
+/** Default diary colours, for diaries that have none of their own. */
+val DIARY_PALETTE = listOf(0xFF4FC3F7.toInt(), 0xFFFFB74D.toInt(), 0xFF81C784.toInt(), 0xFFBA68C8.toInt(), 0xFFF06292.toInt(), 0xFFFFF176.toInt(), 0xFF4DB6AC.toInt(), 0xFFE57373.toInt())
+
+/** A diary's colour: the one you chose in Settings, else the colour it has in the calendar app (Gmail, Outlook...), else a default. Lightened if too dark to see on black. */
+fun diaryColor(name: String, calendarColor: Int): Int {
+    val chosen = Prefs.diaryColors.firstOrNull { it.startsWith("$name\u0001") }?.substringAfter('\u0001')?.toIntOrNull()
+    val base = chosen ?: if (calendarColor != 0) calendarColor or 0xFF000000.toInt() else DIARY_PALETTE[Math.floorMod(name.hashCode(), DIARY_PALETTE.size)]
+    val r = (base shr 16) and 0xFF
+    val g = (base shr 8) and 0xFF
+    val b = base and 0xFF
+    val lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255.0
+    if (lum >= 0.5) return base
+    val t = 0.55f
+    fun mix(v: Int) = (v + (255 - v) * t).toInt()
+    return (0xFF shl 24) or (mix(r) shl 16) or (mix(g) shl 8) or mix(b)
+}
+
 /** Whose diary: the calendar's own name, or the owner's account. */
 fun niceCalendarName(display: String?, owner: String?): String {
     val raw = (display?.takeIf { it.isNotBlank() } ?: owner).orEmpty().trim()
@@ -36,9 +53,27 @@ fun niceCalendarName(display: String?, owner: String?): String {
 }
 
 /** One upcoming appointment for the diary panel; [hidden] says why the AOD isn't showing it ("snoozed until 16:50", "removed"), empty if it is. */
-data class DiaryRow(val ev: CalEvent, val hidden: String)
+data class DiaryRow(val ev: CalEvent, val hidden: String, val color: Int = 0)
 
 object CalendarRepo {
+    /** Your diaries (switched on in the calendar app) with the colour each has there, for the colour choices in Settings. */
+    fun diaries(ctx: Context): List<Pair<String, Int>> {
+        if (ctx.checkSelfPermission(Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) return emptyList()
+        return try {
+            ctx.contentResolver.query(
+                CalendarContract.Calendars.CONTENT_URI,
+                arrayOf(CalendarContract.Calendars.CALENDAR_DISPLAY_NAME, CalendarContract.Calendars.OWNER_ACCOUNT, CalendarContract.Calendars.CALENDAR_COLOR),
+                "${CalendarContract.Calendars.VISIBLE} = 1", null, null
+            )?.use { c ->
+                val out = LinkedHashMap<String, Int>()
+                while (c.moveToNext()) out.putIfAbsent(niceCalendarName(c.getString(0), c.getString(1)), c.getInt(2))
+                out.map { it.key to it.value }.filter { it.first.isNotBlank() }
+            } ?: emptyList()
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
     /** Puts a snoozed or removed appointment back. */
     fun restore(e: CalEvent) {
         undismiss(e)
@@ -59,7 +94,7 @@ object CalendarRepo {
                 arrayOf(
                     CalendarContract.Instances.TITLE, CalendarContract.Instances.BEGIN, CalendarContract.Instances.END, CalendarContract.Instances.ALL_DAY,
                     CalendarContract.Instances.EVENT_ID, CalendarContract.Instances.CALENDAR_DISPLAY_NAME, CalendarContract.Instances.OWNER_ACCOUNT,
-                    CalendarContract.Instances.VISIBLE, CalendarContract.Instances.SELF_ATTENDEE_STATUS
+                    CalendarContract.Instances.VISIBLE, CalendarContract.Instances.SELF_ATTENDEE_STATUS, CalendarContract.Instances.CALENDAR_COLOR
                 ),
                 null, null, "begin ASC"
             )?.use { c ->
@@ -78,8 +113,9 @@ object CalendarRepo {
                         snoozed > now -> "snoozed until ${fmt.format(java.util.Date(snoozed))}"
                         else -> ""
                     }
-                    rows.add(DiaryRow(CalEvent(c.getString(0) ?: "(no title)", begin, end, id, niceCalendarName(c.getString(5), c.getString(6))), hidden))
-                    if (rows.size >= 60) break
+                    val name = niceCalendarName(c.getString(5), c.getString(6))
+                    rows.add(DiaryRow(CalEvent(c.getString(0) ?: "(no title)", begin, end, id, name), hidden, diaryColor(name, c.getInt(9))))
+                    if (rows.size >= 200) break
                 }
                 rows
             } ?: emptyList()

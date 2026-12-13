@@ -178,6 +178,16 @@ object Prefs {
         get() = diaryFilter.split('\n').filter { it.isNotBlank() }.toSet()
         set(v) { diaryFilter = v.joinToString("\n") }
 
+    /** Diary colours you chose, stored as "diary name<SOH>argb". A diary without one uses its colour from the calendar app. */
+    var diaryColors: Set<String>
+        get() = sp.getStringSet("diaryColors", emptySet())!!.toSet()
+        set(v) = sp.edit().putStringSet("diaryColors", v).apply().also { UiTick.n++ }
+
+    fun setDiaryColor(name: String, argb: Int?) {
+        val id = "$name\u0001"
+        diaryColors = diaryColors.filterNot { it.startsWith(id) }.toSet() + (if (argb != null) setOf(id + argb) else emptySet())
+    }
+
     var dismissedEvents: Set<String>
         get() = sp.getStringSet("dismissedEvents", emptySet())!!.toSet()
         set(v) = sp.edit().putStringSet("dismissedEvents", v).apply()
