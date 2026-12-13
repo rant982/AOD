@@ -42,8 +42,9 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.platform.LocalDensity
@@ -384,15 +385,17 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                         var dx = 0f
                         var dy = 0f
                         var multi = false
+                        var handled = false // something else (a swipe-to-clear, a scroll) already took this swipe
                         while (true) {
-                            val ev = awaitPointerEvent(PointerEventPass.Initial)
+                            val ev = awaitPointerEvent(PointerEventPass.Final)
                             if (ev.changes.size > 1) multi = true
                             val c = ev.changes.first()
+                            if (c.positionChanged() && c.isConsumed) handled = true
                             dx = c.position.x - start.x
                             dy = c.position.y - start.y
                             if (!c.pressed) break
                         }
-                        if (!multi && expanded == null && -dy > anywherePx && Math.abs(dx) < -dy * 0.6f) onWake()
+                        if (!multi && !handled && expanded == null && Math.hypot(dx.toDouble(), dy.toDouble()) > anywherePx) onWake()
                     }
                 } else Modifier
             )
@@ -653,7 +656,8 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                                 .tapOrTriple(
                                     onTap = { calExpanded = !calExpanded },
                                     onTriple = { activity?.let { a -> openCalendarEvent(a, ev) } },
-                                    delaySingle = true
+                                    delaySingle = true,
+                                    sidewaysToo = false
                                 )
                                 .padding(vertical = 6.dp)
                         )
@@ -848,7 +852,8 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                                                 } else expanded = n.key
                                             },
                                             onTriple = { activity?.let { a -> openNotification(a, n) } },
-                                            delaySingle = true
+                                            delaySingle = true,
+                                            swipeOpens = false // the message scrolls and clears by swiping; use the Open button
                                         )
                                         .padding(vertical = 6.dp, horizontal = 8.dp)
                                 )
@@ -1054,7 +1059,7 @@ private fun Logo(accent: Color) {
 }
 
 /** Single tap -> onTap; the set number of quick taps (2 by default) -> onTriple. Consumes the taps so the global wake gesture doesn't fire. */
-private fun Modifier.tapOrTriple(onTap: () -> Unit, onTriple: () -> Unit, taps: Int = Prefs.openTaps, delaySingle: Boolean = false): Modifier = composed {
+private fun Modifier.tapOrTriple(onTap: () -> Unit, onTriple: () -> Unit, taps: Int = Prefs.openTaps, delaySingle: Boolean = false, sidewaysToo: Boolean = true, swipeOpens: Boolean = true): Modifier = composed {
     val tap by rememberUpdatedState(onTap)
     val triple by rememberUpdatedState(onTriple)
     val times = remember { mutableListOf<Long>() }
@@ -1063,16 +1068,21 @@ private fun Modifier.tapOrTriple(onTap: () -> Unit, onTriple: () -> Unit, taps: 
     // For a 2-tap setting the second tap must come within 0.6 s; otherwise within 0.8 s.
     val gap = if (taps == 2) 600L else 800L
     val swipeMode = Prefs.openSwipe
+    val swipeDrag = swipeMode && swipeOpens
     val swipePx = with(LocalDensity.current) { 90.dp.toPx() }
-    val swipeModifier = if (!swipeMode) Modifier else Modifier.pointerInput(Unit) {
-        // One deliberate swipe up does what several taps do. A short or sideways movement does nothing.
-        var dy = 0f
+    val swipeModifier = if (!swipeDrag) Modifier else Modifier.pointerInput(Unit) {
+        // One deliberate swipe in any direction does what several taps do. A short movement does nothing. Where a sideways swipe already
+        // clears or snoozes the item (the calendar line, a message), only up and down open it.
         var dx = 0f
-        detectVerticalDragGestures(
-            onDragStart = { dy = 0f; dx = 0f },
-            onDragEnd = { if (-dy > swipePx) triple() },
-            onDragCancel = { dy = 0f }
-        ) { change, amount -> dy += amount; change.consume() }
+        var dy = 0f
+        detectDragGestures(
+            onDragStart = { dx = 0f; dy = 0f },
+            onDragEnd = {
+                val vertical = Math.abs(dy) >= Math.abs(dx)
+                if (Math.hypot(dx.toDouble(), dy.toDouble()) > swipePx && (vertical || sidewaysToo)) triple()
+            },
+            onDragCancel = { dx = 0f; dy = 0f }
+        ) { change, amount -> dx += amount.x; dy += amount.y; change.consume() }
     }
     swipeModifier.pointerInput(swipeMode) {
         if (swipeMode) {

@@ -507,10 +507,10 @@ private fun SettingsScreen() {
                 var taps by remember { mutableIntStateOf(Prefs.openTaps) }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     var swipe by remember { mutableStateOf(Prefs.openSwipe) }
-                    SwitchRow("Leave the AOD with one swipe up on the clock, an icon or the calendar line (instead of tapping)", swipe) { swipe = it; Prefs.openSwipe = it }
+                    SwitchRow("Leave the AOD with one swipe in any direction on the clock or an icon, or up or down on the calendar line (instead of tapping)", swipe) { swipe = it; Prefs.openSwipe = it }
                     if (swipe) {
                         var any by remember { mutableStateOf(Prefs.swipeAnywhere) }
-                        SwitchRow("Swipe up anywhere on the screen (not just on the clock, icons or calendar line). Easier, but a bump in a pocket is more likely to count", any) { any = it; Prefs.swipeAnywhere = it }
+                        SwitchRow("Swipe in any direction anywhere on the screen (not just on the clock or icons). Easier, but a bump in a pocket is more likely to count", any) { any = it; Prefs.swipeAnywhere = it }
                     }
                     if (!swipe) Chips("Taps to leave the AOD (clock, icons, calendar line)", listOf("2 taps", "3 taps"), taps - 2) { taps = it + 2; Prefs.openTaps = it + 2 }
                 }
@@ -568,7 +568,7 @@ private fun SettingsScreen() {
             item { SwitchRow("Pocket guard: ignore all touches when covered, just pulled out, or rubbed by fabric or a palm", Prefs.pocketGuard) { Prefs.pocketGuard = it } }
             item { SwitchRow("Power button turns the screen fully off (otherwise the AOD comes straight back)", Prefs.powerOff) { Prefs.powerOff = it } }
             item {
-                val tapWord = if (Prefs.openSwipe) "Swipe up on" else if (Prefs.openTaps == 2) "Double-tap" else "Triple-tap"
+                val tapWord = if (Prefs.openSwipe) "Swipe on" else if (Prefs.openTaps == 2) "Double-tap" else "Triple-tap"
                 Text(
                     "Tap an icon (e.g. WhatsApp) to show its text. $tapWord an icon or its text to open that app (swipe the text sideways to clear it). $tapWord the clock to go to your home screen. $tapWord the calendar line to open that appointment, or swipe it away. Tap the weather once for full detail, again to open the forecast. Taps anywhere else do nothing, so the pocket is safe.",
                     style = MaterialTheme.typography.bodySmall
