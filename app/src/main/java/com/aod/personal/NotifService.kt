@@ -13,6 +13,17 @@ import androidx.core.graphics.drawable.toBitmap
 
 class NotifService : NotificationListenerService() {
 
+    /** True when nearly every pixel is opaque, so a tint would paint a solid block rather than a symbol. */
+    private fun isSolid(b: android.graphics.Bitmap): Boolean {
+        var opaque = 0
+        var n = 0
+        for (y in 0 until b.height step 4) for (x in 0 until b.width step 4) {
+            n++
+            if (android.graphics.Color.alpha(b.getPixel(x, y)) > 200) opaque++
+        }
+        return n > 0 && opaque * 100 / n >= 85
+    }
+
     private val appIconCache = HashMap<String, android.graphics.Bitmap?>()
     private val lastLogged = HashMap<String, Long>()
     private val iconCache = HashMap<String, android.graphics.Bitmap?>()
@@ -200,6 +211,11 @@ class NotifService : NotificationListenerService() {
                 n.category != Notification.CATEGORY_TRANSPORT
         }.sortedByDescending { it.postTime }.map { sbn ->
             val ex = sbn.notification.extras
+            val smallIcon = try {
+                iconCache.getOrPut("${sbn.key}|${sbn.postTime}") { sbn.notification.smallIcon?.loadDrawable(this)?.toBitmap(64, 64) }
+            } catch (e: Exception) {
+                null
+            }
             NotifItem(
                 key = sbn.key,
                 pkg = sbn.packageName,
@@ -232,11 +248,9 @@ class NotifService : NotificationListenerService() {
                 } catch (e: Exception) {
                     null
                 } },
-                icon = try {
-                    iconCache.getOrPut("${sbn.key}|${sbn.postTime}") { sbn.notification.smallIcon?.loadDrawable(this)?.toBitmap(64, 64) }
-                } catch (e: Exception) {
-                    null
-                }
+                icon = smallIcon,
+                // Some phones' apps send a small icon with no see-through background; tinted, it would be a plain square.
+                iconSolid = smallIcon?.let { isSolid(it) } == true
             )
         }
         NotifRepo.items.value = list

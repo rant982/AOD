@@ -724,7 +724,7 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                             horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)
                         ) {
                             notifs.distinctBy { it.pkg }.take(24).forEach { n ->
-                                (if (Prefs.iconStyle == 2) (n.appIcon ?: n.icon) else n.icon)?.let {
+                                (if (Prefs.iconStyle == 2 || n.iconSolid) (n.appIcon ?: n.icon) else n.icon)?.let {
                                     val flashing = n.pkg == flashPkg
                                     val selected = n.pkg == expandedPkg
                                     val count = notifs.count { x -> x.pkg == n.pkg }
@@ -1239,7 +1239,7 @@ private fun Modifier.swipeAway(onLeft: (() -> Unit)? = null, onDismiss: () -> Un
 }
 
 /** Mono: tinted to the AOD colour. Brand colour: the app's own accent colour (lightened if too dark). App icon: untouched. */
-private fun iconTint(n: NotifItem, selected: Boolean, accent: Color, dim: Color): ColorFilter? = when (Prefs.iconStyle) {
+private fun iconTint(n: NotifItem, selected: Boolean, accent: Color, dim: Color): ColorFilter? = if (n.iconSolid && n.appIcon != null) null else when (Prefs.iconStyle) {
     1 -> {
         val base = if (n.color != 0) Color(n.color or 0xFF000000.toInt()) else accent
         ColorFilter.tint(if (base.luminance() < 0.3f) lerp(base, Color.White, 0.5f) else base)
