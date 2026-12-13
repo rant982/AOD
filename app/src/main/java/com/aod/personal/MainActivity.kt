@@ -669,6 +669,7 @@ private fun BlockedAppsDialog(onClose: () -> Unit) {
 private fun todo0(checks: List<Check>) = checks.count { !it.ok && it.level == 1 }
 
 /** Pick a colour for each diary (otherwise it uses its own colour from the calendar app, e.g. Gmail or Outlook). */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun DiaryColours() {
     val ctx = LocalContext.current
