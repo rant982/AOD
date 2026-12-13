@@ -40,6 +40,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.platform.LocalDensity
@@ -1031,7 +1032,7 @@ private fun Modifier.tapOrTriple(onTap: () -> Unit, onTriple: () -> Unit, taps: 
         // One deliberate swipe up does what several taps do. A short or sideways movement does nothing.
         var dy = 0f
         var dx = 0f
-        androidx.compose.foundation.gestures.detectVerticalDragGestures(
+        detectVerticalDragGestures(
             onDragStart = { dy = 0f; dx = 0f },
             onDragEnd = { if (-dy > swipePx) triple() },
             onDragCancel = { dy = 0f }
