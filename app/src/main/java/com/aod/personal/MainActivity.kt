@@ -503,6 +503,7 @@ private fun SettingsScreen() {
 
         item { SectionHeader("Behaviour", openSec == "Behaviour") { openSec = if (openSec == "Behaviour") null else "Behaviour" } }
         if (openSec == "Behaviour") {
+            item { SwitchRow("Press and hold a notification icon or its message to open the app", Prefs.longPressOpen) { Prefs.longPressOpen = it } }
             item {
                 var taps by remember { mutableIntStateOf(Prefs.openTaps) }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -570,7 +571,7 @@ private fun SettingsScreen() {
             item {
                 val tapWord = if (Prefs.openSwipe) "Swipe on" else if (Prefs.openTaps == 2) "Double-tap" else "Triple-tap"
                 Text(
-                    "Tap an icon (e.g. WhatsApp) to show its text. $tapWord an icon or its text to open that app (swipe the text sideways to clear it). $tapWord the clock to go to your home screen. $tapWord the calendar line to open that appointment, or swipe it away. Tap the weather once for full detail, again to open the forecast. Taps anywhere else do nothing, so the pocket is safe.",
+                    "Tap an icon (e.g. WhatsApp) to show its text. ${if (Prefs.longPressOpen) "Press and hold" else tapWord} an icon or its text to open that app (swipe the text sideways to clear it). $tapWord the clock to go to your home screen. $tapWord the calendar line to open that appointment, or swipe it away. Tap the weather once for full detail, again to open the forecast. Taps anywhere else do nothing, so the pocket is safe.",
                     style = MaterialTheme.typography.bodySmall
                 )
             }

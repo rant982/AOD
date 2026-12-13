@@ -219,6 +219,8 @@ object Prefs {
     var openTaps by I("openTaps", 2)
     /** Leave the AOD with one swipe up on the clock / an icon / a calendar line, instead of tapping several times. */
     var openSwipe by B("openSwipe", false)
+    /** Press and hold a notification icon or its message to open its app. */
+    var longPressOpen by B("longPressOpen", true)
     /** With swipe mode on, a long swipe up anywhere on the screen (while no alert is open) also leaves the AOD. */
     var swipeAnywhere by B("swipeAnywhere", false)
     var powerOff by B("powerOff", false)

@@ -775,7 +775,8 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                                         Modifier
                                             .tapOrTriple(
                                                 onTap = { expanded = if (selected) null else n.key },
-                                                onTriple = { activity?.let { a -> openNotification(a, n) } } // triple-tap an icon to open its app
+                                                onTriple = { activity?.let { a -> openNotification(a, n) } }, // triple-tap an icon to open its app
+                                                onLong = { activity?.let { a -> openNotification(a, n) } } // or press and hold
                                             )
                                             .alpha(if (Prefs.iconStyle != 0 && !selected) 0.8f else 1f)
                                             .padding(10.dp)
@@ -853,7 +854,8 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                                             },
                                             onTriple = { activity?.let { a -> openNotification(a, n) } },
                                             delaySingle = true,
-                                            swipeOpens = false // the message scrolls and clears by swiping; use the Open button
+                                            swipeOpens = false, // the message scrolls and clears by swiping; press and hold, or the Open button
+                                            onLong = { activity?.let { a -> openNotification(a, n) } }
                                         )
                                         .padding(vertical = 6.dp, horizontal = 8.dp)
                                 )
@@ -1059,7 +1061,9 @@ private fun Logo(accent: Color) {
 }
 
 /** Single tap -> onTap; the set number of quick taps (2 by default) -> onTriple. Consumes the taps so the global wake gesture doesn't fire. */
-private fun Modifier.tapOrTriple(onTap: () -> Unit, onTriple: () -> Unit, taps: Int = Prefs.openTaps, delaySingle: Boolean = false, sidewaysToo: Boolean = true, swipeOpens: Boolean = true): Modifier = composed {
+private fun Modifier.tapOrTriple(onTap: () -> Unit, onTriple: () -> Unit, taps: Int = Prefs.openTaps, delaySingle: Boolean = false, sidewaysToo: Boolean = true, swipeOpens: Boolean = true, onLong: (() -> Unit)? = null): Modifier = composed {
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val longAct by rememberUpdatedState(onLong)
     val tap by rememberUpdatedState(onTap)
     val triple by rememberUpdatedState(onTriple)
     val times = remember { mutableListOf<Long>() }
@@ -1087,10 +1091,10 @@ private fun Modifier.tapOrTriple(onTap: () -> Unit, onTriple: () -> Unit, taps: 
     swipeModifier.pointerInput(swipeMode) {
         if (swipeMode) {
             // Swipe mode: a tap is just a tap (select, show more); the swipe is what leaves the AOD.
-            detectTapGestures(onTap = { tap() })
+            detectTapGestures(onTap = { tap() }, onLongPress = { if (Prefs.longPressOpen) longAct?.let { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); it() } })
             return@pointerInput
         }
-        detectTapGestures(onTap = {
+        detectTapGestures(onLongPress = { if (Prefs.longPressOpen) longAct?.let { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); it() } }, onTap = {
             val t = System.currentTimeMillis()
             times.removeAll { t - it > gap }
             times.add(t)
