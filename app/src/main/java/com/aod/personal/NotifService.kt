@@ -78,7 +78,7 @@ class NotifService : NotificationListenerService() {
         }
     }
 
-    private val PAUSED_SHOW_MS = 10 * 60_000L
+    private val PAUSED_SHOW_MS = 60 * 60_000L
     private val recheckMedia = Runnable { updateMedia() }
     private lateinit var msm: MediaSessionManager
     private lateinit var cn: ComponentName

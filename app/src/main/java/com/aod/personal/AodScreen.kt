@@ -118,6 +118,9 @@ import java.util.Locale
 import kotlin.random.Random
 
 @OptIn(ExperimentalLayoutApi::class)
+private var lastUpdateCheck = 0L
+private var lastPending: Updater.Latest? = null
+
 @Composable
 fun AodScreen(covered: Boolean, onWake: () -> Unit) {
     val ctx = LocalContext.current
@@ -241,11 +244,11 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
     // Notifications and music
     val notifs by NotifRepo.items.collectAsState()
     val media by NotifRepo.media.collectAsState()
-    // A track left paused for 10 minutes clears itself from the screen.
+    // A track left paused for an hour clears itself from the screen.
     LaunchedEffect(media?.title, media?.artist, media?.playing) {
         val m = media
         if (m != null && !m.playing) {
-            kotlinx.coroutines.delay(10 * 60_000L)
+            kotlinx.coroutines.delay(60 * 60_000L)
             hiddenTrack = m.title + "|" + m.artist
             mediaControls = false
         }
@@ -366,25 +369,29 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
     val nightNow by rememberUpdatedState(night)
     val openNow by rememberUpdatedState(expanded)
     LaunchedEffect(Unit) {
-        delay(20_000)
+        delay(4_000)
         while (true) {
             if (!coveredNow) {
-                val (l, err) = withContext(Dispatchers.IO) { Updater.check() }
-                pendingUpdate = if (err == null && l != null && l.build > Updater.installedBuild(ctx)) l else null
+                if (System.currentTimeMillis() - lastUpdateCheck > 30 * 60_000L) {
+                    val (l, err) = withContext(Dispatchers.IO) { Updater.check() }
+                    if (err == null) { lastUpdateCheck = System.currentTimeMillis(); lastPending = if (l != null && l.build > Updater.installedBuild(ctx)) l else null }
+                }
+                pendingUpdate = lastPending
             }
-            delay(30 * 60_000L)
+            delay(60_000L)
         }
     }
     LaunchedEffect(pendingUpdate) {
         val l = pendingUpdate ?: return@LaunchedEffect
+        delay(3_000)
         while (true) {
-            if (!coveredNow && !nightNow && updateMsg == null && openNow == null) {
+            if (!coveredNow && updateMsg == null && openNow == null) {
                 updateAvail = l
-                updateMsg = "Update ${l.name} ready \u2013 tap here"
-                delay(12_000)
+                updateMsg = "\u25CF Update"
+                delay(20_000)
                 if (updateAvail === l) { updateMsg = null; updateAvail = null }
             }
-            delay(5 * 60_000L)
+            delay(2 * 60_000L)
         }
     }
     fun checkForUpdate() {
@@ -481,7 +488,7 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
         ) {
             val msg = updateMsg
             if (msg != null) Text(
-                msg, color = (if (updateAvail != null) accent else dim).copy(alpha = 0.9f), fontSize = 12.sp, textAlign = TextAlign.End,
+                msg, color = (if (updateAvail != null) Color(0xFF4FA3FF) else dim).copy(alpha = if (night) 0.6f else 0.95f), fontSize = 12.sp, textAlign = TextAlign.End,
                 fontWeight = if (updateAvail != null) FontWeight.Bold else FontWeight.Normal,
                 modifier = Modifier.padding(12.dp)
             ) else if (showVersion) Text(
