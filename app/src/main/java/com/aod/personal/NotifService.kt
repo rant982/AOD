@@ -305,13 +305,25 @@ class NotifService : NotificationListenerService() {
     private fun currentController(): MediaController? =
         watched.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
             ?: watched.firstOrNull { c ->
-                val st = c.playbackState
-                // Paused for more than 10 minutes counts as finished: players leave their last track sitting there for days.
-                st?.state == PlaybackState.STATE_PAUSED &&
-                    st.lastPositionUpdateTime > 0L && android.os.SystemClock.elapsedRealtime() - st.lastPositionUpdateTime < PAUSED_SHOW_MS
+                // Only a track we saw playing in the last hour: players leave their last track "paused" for days.
+                c.playbackState?.state == PlaybackState.STATE_PAUSED &&
+                    (lastPlayed[c.packageName]?.let { android.os.SystemClock.elapsedRealtime() - it < PAUSED_SHOW_MS } ?: false)
             }
 
+    private val lastPlayed = HashMap<String, Long>()
+    private val wasPlaying = HashSet<String>()
+
+    private fun trackPlaying() {
+        val now = android.os.SystemClock.elapsedRealtime()
+        for (c in watched) {
+            val playing = c.playbackState?.state == PlaybackState.STATE_PLAYING
+            if (playing) { lastPlayed[c.packageName] = now; wasPlaying.add(c.packageName) }
+            else if (wasPlaying.remove(c.packageName)) lastPlayed[c.packageName] = now
+        }
+    }
+
     private fun updateMedia() {
+        trackPlaying()
         val c = currentController()
         val md = c?.metadata
         val title = md?.getString(MediaMetadata.METADATA_KEY_TITLE)
