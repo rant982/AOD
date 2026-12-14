@@ -675,7 +675,7 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                         Line(
                             (if (ev.color != 0) "" else "\uD83D\uDCC5 ") + (if (open) "$head\n${ev.title}" else "$startText  ${ev.title}"), infoC, 14,
                             dot = if (ev.color != 0) Color(ev.color or 0xFF000000.toInt()) else null,
-                            Modifier
+                            modifier = Modifier
                                 // Swipe right: remove it. Swipe left: snooze it until 10 minutes before it starts.
                                 .swipeAway(onLeft = {
                                     val nowMs = System.currentTimeMillis()
