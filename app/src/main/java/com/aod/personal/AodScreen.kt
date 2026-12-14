@@ -117,10 +117,10 @@ import java.util.Date
 import java.util.Locale
 import kotlin.random.Random
 
-@OptIn(ExperimentalLayoutApi::class)
 private var lastUpdateCheck = 0L
 private var lastPending: Updater.Latest? = null
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AodScreen(covered: Boolean, onWake: () -> Unit) {
     val ctx = LocalContext.current
