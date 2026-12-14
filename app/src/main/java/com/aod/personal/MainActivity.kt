@@ -456,6 +456,7 @@ private fun SettingsScreen() {
             item { ColorSetting("Info line colour (date, battery, weather, calendar, music)", Prefs.infoColor, "Automatic") { Prefs.infoColor = it } }
             item { SwitchRow("Date", Prefs.showDate) { Prefs.showDate = it } }
             item { SwitchRow("Battery", Prefs.showBattery) { Prefs.showBattery = it } }
+            item { SwitchRow("Next alarm (shown with the battery, only when one is set)", Prefs.showAlarm) { Prefs.showAlarm = it } }
             item { SwitchRow("Battery current in mA (+ charging, - on battery)", Prefs.showMilliamps) { Prefs.showMilliamps = it } }
             item {
                 Text(

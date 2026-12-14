@@ -665,8 +665,19 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                     }
 
                     // Just the percentage; tap once for the charging detail, tap again to hide it.
-                    "BATTERY" -> batteryText?.let {
-                        Line(it, infoC, 16, Modifier.onTapOnly { batteryExpanded = !batteryExpanded }.padding(vertical = 4.dp))
+                    "BATTERY" -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        batteryText?.let {
+                            Line(it, infoC, 16, Modifier.onTapOnly { batteryExpanded = !batteryExpanded }.padding(vertical = 4.dp))
+                        }
+                        // The next alarm, if one is set.
+                        val alarmAt = if (Prefs.showAlarm) remember(now) { (ctx.getSystemService(android.content.Context.ALARM_SERVICE) as android.app.AlarmManager).nextAlarmClock?.triggerTime } else null
+                        if (alarmAt != null && alarmAt > now) {
+                            val tf = SimpleDateFormat(if (Prefs.use24h) "HH:mm" else "h:mm a", Locale.getDefault())
+                            val dayStart = java.util.Calendar.getInstance().apply { timeInMillis = now; set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0) }.timeInMillis
+                            val days = ((alarmAt - dayStart) / 86_400_000L).toInt()
+                            val prefix = when { days <= 0 -> ""; days == 1 -> "Tomorrow "; else -> SimpleDateFormat("EEE ", Locale.getDefault()).format(Date(alarmAt)) }
+                            Line("\u23F0 $prefix${tf.format(Date(alarmAt))}", infoC, 16, Modifier.padding(vertical = 4.dp))
+                        }
                     }
 
                     "WEATHER" -> weatherText?.let { w ->
