@@ -339,6 +339,41 @@ private fun SettingsScreen() {
                     }
                 }
             }
+            item {
+                var on by remember { mutableStateOf(Prefs.tz2On) }
+                var name by remember { mutableStateOf(Prefs.tz2Name) }
+                var id by remember { mutableStateOf(Prefs.tz2Id) }
+                var layout by remember { mutableIntStateOf(Prefs.tz2Layout) }
+                var q by remember { mutableStateOf("") }
+                val cities = listOf(
+                    "London" to "Europe/London", "New York" to "America/New_York", "Los Angeles" to "America/Los_Angeles", "Chicago" to "America/Chicago",
+                    "Toronto" to "America/Toronto", "Barbados" to "America/Barbados", "Paris" to "Europe/Paris", "Jerusalem" to "Asia/Jerusalem",
+                    "Dubai" to "Asia/Dubai", "Mumbai" to "Asia/Kolkata", "Singapore" to "Asia/Singapore", "Hong Kong" to "Asia/Hong_Kong",
+                    "Tokyo" to "Asia/Tokyo", "Sydney" to "Australia/Sydney", "Auckland" to "Pacific/Auckland", "Johannesburg" to "Africa/Johannesburg"
+                )
+                // Any place: type part of a city name and pick from what the phone knows.
+                val found = remember(q) {
+                    if (q.length < 2) emptyList() else java.util.TimeZone.getAvailableIDs()
+                        .filter { it.contains('/') && it.replace('_', ' ').contains(q.trim(), ignoreCase = true) }.take(8)
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SwitchRow("Second time zone under the clock", on) { on = it; Prefs.tz2On = it }
+                    if (on) {
+                        Text("Showing: $name", style = MaterialTheme.typography.bodySmall)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            cities.forEach { (n, z) -> FilterChip(id == z, { name = n; id = z; Prefs.tz2Name = n; Prefs.tz2Id = z }, { Text(n) }) }
+                        }
+                        OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), label = { Text("Another place (type a city)") }, singleLine = true)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            found.forEach { z ->
+                                val n = z.substringAfterLast('/').replace('_', ' ')
+                                FilterChip(id == z, { name = n; id = z; Prefs.tz2Name = n; Prefs.tz2Id = z; q = "" }, { Text(n) })
+                            }
+                        }
+                        Chips("Layout", listOf("Small, below", "Same size, below", "Side by side", "Small, one line"), layout) { layout = it; Prefs.tz2Layout = it }
+                    }
+                }
+            }
             item { SwitchRow("Festive theme: snow, lights and a greeting, shown by itself at Christmas time (18 Dec to 1 Jan) and during Hanukkah", Prefs.holiday) { Prefs.holiday = it } }
             item { SwitchRow("Turn the phone on its side for a full-screen bedside clock", Prefs.landscapeClock) { Prefs.landscapeClock = it } }
             item {

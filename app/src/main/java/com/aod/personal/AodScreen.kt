@@ -599,27 +599,62 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
 
                     "CLOCK" -> {
                         // Triple-tap the clock to reach the lock screen. Nothing else on the screen unlocks.
-                        Box(Modifier.tapOrTriple(onTap = {}, onTriple = onWake).padding(8.dp)) {
+                        val tz2 = if (Prefs.tz2On) runCatching { java.util.TimeZone.getTimeZone(Prefs.tz2Id) }.getOrNull() else null
+                        // One clock face in any time zone at any size.
+                        @Composable
+                        fun Face(tz: java.util.TimeZone, sc: Float) {
+                            val hf = SimpleDateFormat(if (Prefs.use24h) "HH" else "h", Locale.getDefault()).apply { timeZone = tz }
+                            val mf = SimpleDateFormat("mm", Locale.getDefault()).apply { timeZone = tz }
+                            val fh = hf.format(Date(now)); val fm = mf.format(Date(now))
                             when (Prefs.clockStyle) {
-                                3 -> AnalogClock(now, Prefs.analogFace, hourC, minC, infoC, (230 * scale).dp)
+                                3 -> AnalogClock(now, Prefs.analogFace, hourC, minC, infoC, (230 * sc).dp, tz)
                                 0 -> Text(
                                     buildAnnotatedString {
-                                        withStyle(SpanStyle(color = hourC)) { append(h) }
-                                        withStyle(SpanStyle(color = minC)) { append(":$m") }
+                                        withStyle(SpanStyle(color = hourC)) { append(fh) }
+                                        withStyle(SpanStyle(color = minC)) { append(":$fm") }
                                     },
-                                    fontFamily = family, fontWeight = FontWeight.Light, fontSize = (88 * scale).sp
+                                    fontFamily = family, fontWeight = FontWeight.Light, fontSize = (88 * sc).sp
                                 )
                                 1 -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text(h, color = hourC, fontFamily = family, fontWeight = FontWeight.Bold, fontSize = (110 * scale).sp, lineHeight = (100 * scale).sp)
-                                    Text(m, color = minC, fontFamily = family, fontWeight = FontWeight.Light, fontSize = (110 * scale).sp, lineHeight = (100 * scale).sp)
+                                    Text(fh, color = hourC, fontFamily = family, fontWeight = FontWeight.Bold, fontSize = (110 * sc).sp, lineHeight = (100 * sc).sp)
+                                    Text(fm, color = minC, fontFamily = family, fontWeight = FontWeight.Light, fontSize = (110 * sc).sp, lineHeight = (100 * sc).sp)
                                 }
                                 else -> Text(
                                     buildAnnotatedString {
-                                        withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = hourC)) { append(h) }
-                                        withStyle(SpanStyle(fontWeight = FontWeight.Light, color = minC)) { append(":$m") }
+                                        withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = hourC)) { append(fh) }
+                                        withStyle(SpanStyle(fontWeight = FontWeight.Light, color = minC)) { append(":$fm") }
                                     },
-                                    fontFamily = family, fontSize = (88 * scale).sp
+                                    fontFamily = family, fontSize = (88 * sc).sp
                                 )
+                            }
+                        }
+                        val here = java.util.TimeZone.getDefault()
+                        // "London", plus the weekday when it is not the same day there.
+                        val label = if (tz2 != null) {
+                            val df = SimpleDateFormat("yyyyMMdd", Locale.getDefault())
+                            val other = df.apply { timeZone = tz2 }.format(Date(now)) != df.apply { timeZone = here }.format(Date(now))
+                            Prefs.tz2Name + if (other) " \u00B7 " + SimpleDateFormat("EEE", Locale.getDefault()).apply { timeZone = tz2 }.format(Date(now)) else ""
+                        } else ""
+                        val layout = Prefs.tz2Layout
+                        if (tz2 == null) {
+                            Box(Modifier.tapOrTriple(onTap = {}, onTriple = onWake).padding(8.dp)) { Face(here, scale) }
+                        } else if (layout == 2) {
+                            // Side by side, each a little smaller so both fit.
+                            Row(Modifier.tapOrTriple(onTap = {}, onTriple = onWake).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) { Face(here, scale * 0.52f); Text("Here", color = infoC, fontSize = 13.sp) }
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) { Face(tz2, scale * 0.52f); Text(label, color = infoC, fontSize = 13.sp) }
+                            }
+                        } else {
+                            Column(Modifier.tapOrTriple(onTap = {}, onTriple = onWake).padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Face(here, scale)
+                                when (layout) {
+                                    1 -> { Face(tz2, scale); Text(label, color = infoC, fontSize = 14.sp) }
+                                    3 -> Text(
+                                        SimpleDateFormat(if (Prefs.use24h) "HH:mm" else "h:mm a", Locale.getDefault()).apply { timeZone = tz2 }.format(Date(now)) + "  " + label,
+                                        color = infoC, fontSize = 20.sp
+                                    )
+                                    else -> { Face(tz2, scale * 0.4f); Text(label, color = infoC, fontSize = 13.sp) }
+                                }
                             }
                         }
                     }

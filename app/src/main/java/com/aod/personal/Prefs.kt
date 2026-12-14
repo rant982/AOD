@@ -84,6 +84,10 @@ object Prefs {
     var clockStyle by I("clockStyle", 0) // 0 single line, 1 stacked, 2 bold + light, 3 analog
     /** Which analog face (see ANALOG_FACES). */
     var analogFace by I("analogFace", 0)
+    var tz2On by B("tz2On", false)
+    var tz2Id by S("tz2Id", "Europe/London")
+    var tz2Name by S("tz2Name", "London")
+    var tz2Layout by I("tz2Layout", 0) // 0 small below, 1 same size below, 2 side by side, 3 small, same line
     /** Phone turned on its side: the whole screen becomes a big bedside clock. */
     var landscapeClock by B("landscapeClock", true)
     var font by I("font", 0)

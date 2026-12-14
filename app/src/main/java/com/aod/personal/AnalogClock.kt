@@ -20,11 +20,11 @@ val ANALOG_FACES = listOf("Classic", "Minimal", "Bars", "Roman", "Dots", "Plain"
 
 /** An analog clock (hour and minute hands only, so it only changes once a minute). [face] indexes [ANALOG_FACES]. */
 @Composable
-fun AnalogClock(nowMs: Long, face: Int, hourC: Color, minC: Color, markC: Color, size: Dp, modifier: Modifier = Modifier) {
+fun AnalogClock(nowMs: Long, face: Int, hourC: Color, minC: Color, markC: Color, size: Dp, tz: java.util.TimeZone = java.util.TimeZone.getDefault(), modifier: Modifier = Modifier) {
     Canvas(modifier.size(size)) {
         val c = center
         val r = this.size.minDimension / 2f
-        val cal = Calendar.getInstance().apply { timeInMillis = nowMs }
+        val cal = Calendar.getInstance(tz).apply { timeInMillis = nowMs }
         val min = cal.get(Calendar.MINUTE) + cal.get(Calendar.SECOND) / 60f
         val hr = (cal.get(Calendar.HOUR) % 12) + min / 60f
         fun pt(deg: Float, rad: Float): Offset {
