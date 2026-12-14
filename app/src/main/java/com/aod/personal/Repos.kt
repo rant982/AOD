@@ -19,7 +19,7 @@ data class NotifItem(val key: String, val pkg: String, val app: String, val titl
 data class PlayerNotif(val key: String, val pkg: String, val app: String, val title: String, val actions: List<Pair<String, PendingIntent>>)
 data class MediaInfo(val title: String, val artist: String, val playing: Boolean = true)
 data class Weather(val tempC: Float, val code: Int, val feelsC: Float? = null, val hiC: Float? = null, val loC: Float? = null)
-data class CalEvent(val title: String, val begin: Long, val end: Long, val id: Long = 0, val calendar: String = "")
+data class CalEvent(val title: String, val begin: Long, val end: Long, val id: Long = 0, val calendar: String = "", val color: Int = 0)
 
 object NotifRepo {
     val items = MutableStateFlow<List<NotifItem>>(emptyList())
@@ -179,7 +179,7 @@ object CalendarRepo {
                 arrayOf(
                     CalendarContract.Instances.TITLE, CalendarContract.Instances.BEGIN, CalendarContract.Instances.END, CalendarContract.Instances.ALL_DAY,
                     CalendarContract.Instances.EVENT_ID, CalendarContract.Instances.CALENDAR_DISPLAY_NAME, CalendarContract.Instances.OWNER_ACCOUNT,
-                    CalendarContract.Instances.VISIBLE, CalendarContract.Instances.SELF_ATTENDEE_STATUS
+                    CalendarContract.Instances.VISIBLE, CalendarContract.Instances.SELF_ATTENDEE_STATUS, CalendarContract.Instances.CALENDAR_COLOR
                 ),
                 null, null, "begin ASC"
             )?.use { c ->
@@ -205,7 +205,7 @@ object CalendarRepo {
                     val cal = niceCalendarName(c.getString(5), c.getString(6))
                     // Following the chosen diaries: appointments from the others aren't shown on the line.
                     if (why.isEmpty() && Prefs.diaryPicks.isNotEmpty() && cal !in Prefs.diaryPicks) { seen.append(" - other diary"); continue }
-                    if (why.isEmpty()) keep.add(CalEvent(title, begin, end, c.getLong(4), niceCalendarName(c.getString(5), c.getString(6))))
+                    if (why.isEmpty()) keep.add(CalEvent(title, begin, end, c.getLong(4), cal, diaryColor(cal, c.getInt(9))))
                 }
                 AodLog.limited("calendar", 5 * 60_000L, "calendar: ${keep.size} usable$seen")
                 val result = keep.minByOrNull { it.begin }

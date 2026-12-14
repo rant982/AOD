@@ -673,7 +673,8 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                         val startText = if (ev.begin <= now) "Now" else "$dayText${timeFmt.format(Date(ev.begin))}"
                         val head = if (ev.calendar.isNotBlank()) "${ev.calendar} \u00B7 $span" else span
                         Line(
-                            if (open) "\uD83D\uDCC5 $head\n${ev.title}" else "\uD83D\uDCC5 $startText  ${ev.title}", infoC, 14,
+                            (if (ev.color != 0) "" else "\uD83D\uDCC5 ") + (if (open) "$head\n${ev.title}" else "$startText  ${ev.title}"), infoC, 14,
+                            dot = if (ev.color != 0) Color(ev.color or 0xFF000000.toInt()) else null,
                             Modifier
                                 // Swipe right: remove it. Swipe left: snooze it until 10 minutes before it starts.
                                 .swipeAway(onLeft = {
@@ -1116,10 +1117,13 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
 private class UndoInfo(val text: String, val restore: () -> Unit)
 
 @Composable
-private fun Line(text: String, color: Color, size: Int, modifier: Modifier = Modifier) {
+private fun Line(text: String, color: Color, size: Int, modifier: Modifier = Modifier, dot: Color? = null) {
     // Long lines (weather description, calendar titles) carry on to a second or third row.
+    val shown = if (dot != null) androidx.compose.ui.text.buildAnnotatedString {
+        pushStyle(androidx.compose.ui.text.SpanStyle(color = dot)); append("\u25CF "); pop(); append(text)
+    } else androidx.compose.ui.text.AnnotatedString(text)
     Text(
-        text, color = color, fontSize = size.sp, maxLines = 3, overflow = TextOverflow.Ellipsis,
+        shown, color = color, fontSize = size.sp, maxLines = 3, overflow = TextOverflow.Ellipsis,
         textAlign = TextAlign.Center, modifier = modifier.fillMaxWidth()
     )
 }
