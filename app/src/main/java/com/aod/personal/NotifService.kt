@@ -78,6 +78,8 @@ class NotifService : NotificationListenerService() {
         }
     }
 
+    private val PAUSED_SHOW_MS = 10 * 60_000L
+    private val recheckMedia = Runnable { updateMedia() }
     private lateinit var msm: MediaSessionManager
     private lateinit var cn: ComponentName
     private var watched: List<MediaController> = emptyList()
@@ -266,14 +268,19 @@ class NotifService : NotificationListenerService() {
         activeNotifications.orEmpty().mapNotNull { sbn ->
             if (sbn.packageName == packageName) return@mapNotNull null
             val n = sbn.notification
-            if (n.extras.get(Notification.EXTRA_MEDIA_SESSION) != null) return@mapNotNull null // the media line handles these
+            // Notifications backed by a live media session are the media line's job. One whose session isn't active (some readers and
+            // players, e.g. text-to-speech apps) is not in that list, so its buttons are offered here instead.
+            val token = n.extras.get(Notification.EXTRA_MEDIA_SESSION) as? android.media.session.MediaSession.Token
+            if (token != null && watched.any { it.sessionToken == token }) return@mapNotNull null
+            val mediaStyle = token != null
             val all = n.actions?.filter { it.actionIntent != null && it.remoteInputs == null }.orEmpty()
             if (all.isNotEmpty() && n.flags and Notification.FLAG_ONGOING_EVENT != 0) {
                 // For diagnosis: what buttons do ongoing notifications offer? (once per app per 5 minutes)
                 AodLog.limited("actions-${sbn.packageName}", 300_000, "ongoing ${sbn.packageName} buttons: " + all.joinToString { "\"${it.title}\"" })
             }
-            val acts = all.filter { !it.title.isNullOrBlank() && controlWords.containsMatchIn(it.title) }
-            if (acts.size < 2) return@mapNotNull null
+            if (mediaStyle && all.isNotEmpty()) AodLog.limited("actions-${sbn.packageName}", 300_000, "media-style ${sbn.packageName} (no active session) buttons: " + all.joinToString { "\"${it.title}\"" })
+            val acts = if (mediaStyle) all.filter { !it.title.isNullOrBlank() } else all.filter { !it.title.isNullOrBlank() && controlWords.containsMatchIn(it.title) }
+            if (acts.size < (if (mediaStyle) 1 else 2)) return@mapNotNull null
             val ex = n.extras
             val title = ex.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty().ifBlank { ex.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty() }
             val app = try {
@@ -297,7 +304,12 @@ class NotifService : NotificationListenerService() {
     /** The player to show and control: whatever is playing, else whatever is paused (so a paused podcast can be resumed). */
     private fun currentController(): MediaController? =
         watched.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
-            ?: watched.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PAUSED }
+            ?: watched.firstOrNull { c ->
+                val st = c.playbackState
+                // Paused for more than 10 minutes counts as finished: players leave their last track sitting there for days.
+                st?.state == PlaybackState.STATE_PAUSED &&
+                    st.lastPositionUpdateTime > 0L && android.os.SystemClock.elapsedRealtime() - st.lastPositionUpdateTime < PAUSED_SHOW_MS
+            }
 
     private fun updateMedia() {
         val c = currentController()
@@ -305,6 +317,11 @@ class NotifService : NotificationListenerService() {
         val title = md?.getString(MediaMetadata.METADATA_KEY_TITLE)
         NotifRepo.media.value = if (c == null || title.isNullOrBlank()) null
         else MediaInfo(title, md.getString(MediaMetadata.METADATA_KEY_ARTIST).orEmpty(), c.playbackState?.state == PlaybackState.STATE_PLAYING)
+        // A paused track fades from the screen after a while: look again in a minute.
+        if (c != null && c.playbackState?.state == PlaybackState.STATE_PAUSED) {
+            refreshHandler.removeCallbacks(recheckMedia)
+            refreshHandler.postDelayed(recheckMedia, 60_000L)
+        }
     }
 
     /** Pause if playing, play if paused. */

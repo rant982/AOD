@@ -810,7 +810,7 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                         }
                     }
                     // A reader or player with no media session (e.g. a text-to-speech app): its own buttons, after one tap on the line.
-                    if (Prefs.showMusic && media == null) players.firstOrNull()?.let { pl ->
+                    if (Prefs.showMusic && media?.playing != true) players.firstOrNull()?.let { pl ->
                         Line(
                             "\uD83D\uDD0A ${pl.app}" + if (pl.title.isNotBlank()) ": ${pl.title}" else "", infoC, 14,
                             Modifier.onTapOnly { readerControls = !readerControls }.padding(vertical = 4.dp)
