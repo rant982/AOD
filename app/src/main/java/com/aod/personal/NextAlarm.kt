@@ -14,6 +14,49 @@ object NextAlarm {
     @Volatile var estimated = false
     @Volatile private var fromNotif = 0L // alarm time read from the alarm app's "upcoming alarm" notification
 
+    @Volatile private var fromDump = 0L // the real next alarm clock, read from the phone's alarm list
+    @Volatile private var dumpAt = 0L
+    @Volatile private var dumping = false
+
+    /** Whether the app may read the phone's alarm list (needs a one-off adb grant). */
+    fun dumpGranted(ctx: Context) = ctx.checkSelfPermission("android.permission.DUMP") == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+    /**
+     * Reads `dumpsys alarm` and finds the earliest alarm clock that belongs to a real app (not the system's fake midnight one).
+     * Runs on its own thread; the screen picks the answer up on its next minute tick.
+     */
+    private fun refreshFromDump(ctx: Context) {
+        val now = System.currentTimeMillis()
+        if (dumping || now - dumpAt < 5 * 60_000L) return
+        dumping = true
+        dumpAt = now
+        Thread {
+            try {
+                if (!dumpGranted(ctx)) { AodLog.limited("alarmdump", 3_600_000L, "alarm list: not allowed (run: adb shell pm grant com.aod.personal android.permission.DUMP)"); fromDump = 0L; return@Thread }
+                val head = Regex("""Alarm\{\w+ type \d+ origWhen (\d+) flags \d+ .*procName=(\S+) (\S+)\}""")
+                val p = ProcessBuilder("dumpsys", "alarm").redirectErrorStream(true).start()
+                val killer = Thread { try { Thread.sleep(10_000); p.destroy() } catch (e: InterruptedException) {} }.also { it.start() }
+                var cur = 0L; var pkg = ""; var best = 0L; var owner = ""
+                p.inputStream.bufferedReader().useLines { lines ->
+                    for (line in lines) {
+                        val m = head.find(line)
+                        if (m != null) { cur = m.groupValues[1].toLong(); pkg = m.groupValues[3]; continue }
+                        if (cur > 0 && line.trim() == "Alarm clock:") {
+                            if (pkg != "android" && cur > now && (best == 0L || cur < best)) { best = cur; owner = pkg }
+                            cur = 0
+                        }
+                    }
+                }
+                killer.interrupt()
+                fromDump = best
+                AodLog.limited("alarmdump", 10 * 60_000L, "alarm list: real next alarm " + (if (best > 0) "${java.text.SimpleDateFormat("EEE HH:mm", java.util.Locale.getDefault()).format(java.util.Date(best))} ($owner)" else "none found"))
+                UiTick.n++
+            } catch (e: Exception) {
+                AodLog.limited("alarmdump", 3_600_000L, "alarm list failed: ${e.message}")
+            } finally { dumping = false }
+        }.start()
+    }
+
     private val timeRx = Regex("""(?<!\d)(\d{1,2})[:.](\d{2})\s*([AaPp])?\.?[Mm]?\.?(?!\d)""")
 
     /** Called with whatever text the alarm app's notifications carry; picks out the time. Null/blank clears it. */
@@ -45,8 +88,10 @@ object NextAlarm {
             Prefs.lastRealAlarm = cached
             return info.triggerTime
         }
-        // The alarm app's own notification says when its next alarm is: better than a guess.
-        if (info != null && fromNotif > now) return fromNotif
+        if (info == null) return null // no alarm set at all
+        // The phone's first alarm is the fake midnight one: read the alarm list for the real one.
+        refreshFromDump(ctx)
+        if (fromDump > now) return fromDump
         // Only the fake midnight alarm (or nothing) is visible: say nothing rather than guess.
         return null
     }

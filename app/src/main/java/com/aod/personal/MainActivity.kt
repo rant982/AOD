@@ -499,7 +499,17 @@ private fun SettingsScreen() {
             settingItem { ColorSetting("Info line colour (date, battery, weather, calendar, music)", Prefs.infoColor, "Automatic") { Prefs.infoColor = it } }
             settingItem { SwitchRow("Date", Prefs.showDate) { Prefs.showDate = it } }
             settingItem { SwitchRow("Battery", Prefs.showBattery) { Prefs.showBattery = it } }
-            settingItem { SwitchRow("Next alarm (shown with the battery, only when one is set)", Prefs.showAlarm) { Prefs.showAlarm = it } }
+            settingItem {
+                Column {
+                    SwitchRow("Next alarm (shown in the appointment card, only when one is set)", Prefs.showAlarm) { Prefs.showAlarm = it }
+                    // Some phones (vivo) register a fake alarm at midnight that hides the real one; reading the alarm list sees through it.
+                    Text(
+                        if (NextAlarm.dumpGranted(ctx)) "\u2713 Can see through the phone's fake midnight alarm."
+                        else "If the alarm is wrong or missing: on a computer run  adb shell pm grant com.aod.personal android.permission.DUMP  (once), then reopen the app.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
             settingItem { SwitchRow("Battery current in mA (+ charging, - on battery)", Prefs.showMilliamps) { Prefs.showMilliamps = it } }
             settingItem {
                 Text(
