@@ -136,6 +136,7 @@ object NextAlarm {
         val info = (ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager).nextAlarmClock
         val now = System.currentTimeMillis()
         estimated = false
+        if (Prefs.alarmFix < 2) { Prefs.lastRealAlarm = 0L; cached = 0L; Prefs.alarmPkg = ""; Prefs.alarmFix = 2 } // an earlier version could remember a system alarm
         AodLog.limited("nextalarm", 15 * 60_000L, "next alarm clock: " + (info?.let {
             "${java.text.SimpleDateFormat("EEE HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date(it.triggerTime))} owner=${it.showIntent?.creatorPackage} bogus=${isBogus(it)}"
         } ?: "none") + " | from notification: ${if (fromNotif > now) java.text.SimpleDateFormat("EEE HH:mm", java.util.Locale.getDefault()).format(java.util.Date(fromNotif)) else "none"} | last real: ${if (Prefs.lastRealAlarm > 0) java.text.SimpleDateFormat("EEE HH:mm", java.util.Locale.getDefault()).format(java.util.Date(Prefs.lastRealAlarm)) else "none"}")
@@ -143,7 +144,7 @@ object NextAlarm {
             cached = info.triggerTime
             Prefs.lastRealAlarm = cached
             info.showIntent?.creatorPackage?.let { if (it != "android") Prefs.alarmPkg = it }
-            status = "The phone reports your real alarm: " + java.text.SimpleDateFormat("EEE HH:mm", java.util.Locale.getDefault()).format(java.util.Date(info.triggerTime))
+            status = "The phone reports an alarm for " + java.text.SimpleDateFormat("EEE HH:mm", java.util.Locale.getDefault()).format(java.util.Date(info.triggerTime)) + " from " + (info.showIntent?.creatorPackage ?: "an unknown app")
             return info.triggerTime
         }
         if (info == null) { status = "The phone says no alarm is set"; return null }
@@ -156,11 +157,8 @@ object NextAlarm {
         return null
     }
 
+    /** The phone's own housekeeping alarms (the vivo midnight flush and similar): registered as alarm clocks by the system, with no app to open. */
     private fun isBogus(info: AlarmManager.AlarmClockInfo): Boolean {
-        val c = Calendar.getInstance().apply { timeInMillis = info.triggerTime }
-        val midnight = c.get(Calendar.HOUR_OF_DAY) == 0 && c.get(Calendar.MINUTE) == 0 && c.get(Calendar.SECOND) == 0
-        if (!midnight) return false
-        // A real alarm has a "show" screen from its own app; the system job has none or belongs to "android".
         val owner = info.showIntent?.creatorPackage
         return owner == null || owner == "android"
     }

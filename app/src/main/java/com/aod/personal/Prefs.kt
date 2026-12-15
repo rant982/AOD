@@ -117,6 +117,7 @@ object Prefs {
     var showBattery by B("showBattery", true)
     var showAlarm by B("showAlarm", true)
     var lastRealAlarm by L("lastRealAlarm", 0L)
+    var alarmFix by I("alarmFix", 0)
     var alarmPkg by S("alarmPkg", "") // the app that owns the real alarm (learned when the phone reports it)
     var showMilliamps by B("showMilliamps", true)
     var showWeather by B("showWeather", true)
