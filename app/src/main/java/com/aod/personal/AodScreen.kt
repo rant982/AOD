@@ -627,7 +627,6 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                             })
                         }
                     }
-                    }
 
                     "LOGO" -> Logo(accent)
 
