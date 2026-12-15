@@ -504,8 +504,11 @@ private fun SettingsScreen() {
                     SwitchRow("Next alarm (shown in the appointment card, only when one is set)", Prefs.showAlarm) { Prefs.showAlarm = it }
                     // Some phones (vivo) register a fake alarm at midnight that hides the real one; reading the alarm list sees through it.
                     Text(
-                        if (NextAlarm.dumpGranted(ctx)) "\u2713 Can see through the phone's fake midnight alarm."
-                        else "If the alarm is wrong or missing: on a computer run  adb shell pm grant com.aod.personal android.permission.DUMP  (once), then reopen the app.",
+                        when {
+                            NextAlarm.dumpGranted(ctx) && NextAlarm.usageGranted(ctx) -> "\u2713 Can see through the phone's fake midnight alarm."
+                            !NextAlarm.dumpGranted(ctx) -> "If the alarm is wrong or missing, on a computer run (once):\nadb shell pm grant com.aod.personal android.permission.DUMP\nadb shell appops set com.aod.personal GET_USAGE_STATS allow"
+                            else -> "One more step, on a computer (once):\nadb shell appops set com.aod.personal GET_USAGE_STATS allow\n(or turn on Usage access for My AOD in the phone's settings)"
+                        },
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
