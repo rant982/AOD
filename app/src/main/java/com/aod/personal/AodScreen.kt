@@ -890,6 +890,7 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
+                            HideChip("Start", infoC, "\u23EE") { NotifService.mediaRestart(); mediaTick++ }
                             HideChip("15 s", infoC, "\u23EA") { NotifService.mediaSeek(-15_000); mediaTick++ }
                             HideChip(if (it.playing) "Pause" else "Play", infoC, if (it.playing) "\u23F8" else "\u25B6") { NotifService.mediaPlayPause(); mediaTick++ }
                             HideChip("Stop", infoC, "\u23F9") { NotifService.mediaStop(); mediaControls = false }

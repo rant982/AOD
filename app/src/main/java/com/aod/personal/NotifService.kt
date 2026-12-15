@@ -69,6 +69,7 @@ class NotifService : NotificationListenerService() {
         fun mediaPlayPause() { instance?.playPause() }
         fun mediaStop() { instance?.stopPlayer() }
         fun mediaLike() { instance?.likeTrack() }
+        fun mediaRestart() { instance?.restartTrack() }
         fun mediaSeek(deltaMs: Long) { instance?.seekBy(deltaMs) }
 
         fun dismiss(key: String) {
@@ -374,6 +375,15 @@ class NotifService : NotificationListenerService() {
         c.transportControls.sendCustomAction(a, null)
         AodLog.add("media: like/unlike (${c.packageName}: ${a.action})")
         refreshHandler.postDelayed({ updateMedia() }, 1200)
+    }
+
+    /** Back to the start of this track (a player that can't seek gets \"previous\", which most treat as restart). */
+    fun restartTrack() {
+        val c = currentController() ?: return
+        val st = c.playbackState
+        if (st != null && st.actions and PlaybackState.ACTION_SEEK_TO != 0L) c.transportControls.seekTo(0L)
+        else c.transportControls.skipToPrevious()
+        AodLog.add("media: restart track (${c.packageName})")
     }
 
     /** Pause if playing, play if paused. */
