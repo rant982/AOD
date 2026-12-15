@@ -618,7 +618,6 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                         val dim2 = infoC.copy(alpha = 0.85f)
                         if (Prefs.showDate) Text(SimpleDateFormat(DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEdMMM"), Locale.getDefault()).format(Date(now)), color = dim2, fontSize = 14.sp)
                         batteryText?.let { Text(it, color = dim2, fontSize = 14.sp, modifier = Modifier.onTapOnly { batteryExpanded = !batteryExpanded }) }
-                        alarmText?.let { Text(it, color = dim2, fontSize = 14.sp) }
                         weatherText?.let { w ->
                             val first = if (weatherExpanded) w else (w.lines().firstOrNull { "\u00B0" in it } ?: w.lines().first())
                             // Tap: expand (and refresh). Tap again: open the weather app. Same as Classic.
@@ -730,7 +729,7 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                     }
 
                     // Swipe the next appointment away, or triple-tap it to open it in the calendar.
-                    "CALENDAR" -> if (Prefs.showCalendar) Column(if (modern && event != null) cardMod else Modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+                    "CALENDAR" -> if (Prefs.showCalendar) Column(if (modern && (event != null || alarmText != null)) cardMod else Modifier, horizontalAlignment = Alignment.CenterHorizontally) {
                     event?.let { ev ->
                         // Collapsed: whose diary, the start time and the title. Tap once to add the end time.
                         val timeFmt = SimpleDateFormat(if (Prefs.use24h) "HH:mm" else "h:mm a", Locale.getDefault())
@@ -793,6 +792,8 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                                 .padding(vertical = 6.dp)
                         )
                     }
+                    // Modern: the next alarm lives in this card, under the appointment.
+                    if (modern) alarmText?.let { Line(it, infoC, 14, Modifier.padding(bottom = 2.dp)) }
                     // The diary: always there, whatever the calendar line is (or isn't) showing. Tap to list what's coming up.
                     val timeFmt2 = SimpleDateFormat(if (Prefs.use24h) "HH:mm" else "h:mm a", Locale.getDefault())
                     Line(if (diaryOpen) "\uD83D\uDCC5 Diary \u25B4" else "\uD83D\uDCC5 Diary \u25BE", infoC.copy(alpha = 0.75f), 12, Modifier.onTapOnly { diaryOpen = !diaryOpen }.padding(vertical = 4.dp))
