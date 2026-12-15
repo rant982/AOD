@@ -381,19 +381,6 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
             delay(60_000L)
         }
     }
-    LaunchedEffect(pendingUpdate) {
-        val l = pendingUpdate ?: return@LaunchedEffect
-        delay(3_000)
-        while (true) {
-            if (!coveredNow && updateMsg == null && openNow == null) {
-                updateAvail = l
-                updateMsg = "\u25CF Update"
-                delay(20_000)
-                if (updateAvail === l) { updateMsg = null; updateAvail = null }
-            }
-            delay(2 * 60_000L)
-        }
-    }
     fun checkForUpdate() {
         updateAvail = null
         updateMsg = "Checking for updates\u2026"
@@ -477,7 +464,7 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                             job.cancel()
                         },
                         onTap = {
-                            val l = updateAvail
+                            val l = updateAvail ?: pendingUpdate
                             if (l != null) {
                                 activity?.let { a -> openIntentAfterUnlock(a, Intent(a, MainActivity::class.java).putExtra("update", true), "update") }
                             } else versionTap++
@@ -491,6 +478,10 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                 msg, color = (if (updateAvail != null) Color(0xFF4FA3FF) else dim).copy(alpha = if (night) 0.6f else 0.95f), fontSize = 12.sp, textAlign = TextAlign.End,
                 fontWeight = if (updateAvail != null) FontWeight.Bold else FontWeight.Normal,
                 modifier = Modifier.padding(12.dp)
+            ) else if (pendingUpdate != null && !covered) Text(
+                "\u25CF Upgrade available", color = Color(0xFF4FA3FF).copy(alpha = if (night) 0.55f else 0.95f), fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                // Drifts with the rest of the screen so it never sits on the same pixels.
+                modifier = Modifier.offset { shiftAnim }.padding(12.dp)
             ) else if (showVersion) Text(
                 "v${appVersion(ctx)}", color = dim.copy(alpha = 0.5f), fontSize = 11.sp,
                 modifier = Modifier.padding(12.dp)
