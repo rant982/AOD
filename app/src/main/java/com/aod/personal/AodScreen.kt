@@ -390,7 +390,7 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
             val (l, err) = withContext(Dispatchers.IO) { Updater.check() }
             when {
                 err != null -> updateMsg = "Couldn't check: $err"
-                l != null && l.build > Updater.installedBuild(ctx) -> { updateAvail = l; updateMsg = "Update ${l.name} ready \u2013 tap here" }
+                l != null && l.build > Updater.installedBuild(ctx) -> { updateAvail = l; updateMsg = "Update ${l.name} ready \u2013 hold here" }
                 else -> updateMsg = "You have the latest (v${appVersion(ctx)})"
             }
         }
@@ -453,24 +453,24 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
         if (!covered) Box(
             Modifier
                 .align(Alignment.TopEnd).systemBarsPadding()
-                .size(if (updateMsg != null) 300.dp else if (pendingUpdate != null) 190.dp else 72.dp, 56.dp)
+                .size(if (updateMsg != null) 300.dp else if (pendingUpdate != null) 120.dp else 72.dp, 56.dp)
                 .pointerInput(Unit) {
                     detectTapGestures(
                         // Press and hold for 2 seconds: look for an update.
                         onPress = {
                             val job = uiScope.launch {
                                 delay(2_000)
-                                checkForUpdate()
+                                if (updateAvail == null && pendingUpdate == null) checkForUpdate()
                             }
                             tryAwaitRelease()
                             job.cancel()
                         },
-                        onTap = {
+                        // Press and hold (not a single tap, so a stray touch can't start it): unlock and update.
+                        onLongPress = {
                             val l = updateAvail ?: pendingUpdate
-                            if (l != null) {
-                                activity?.let { a -> openIntentAfterUnlock(a, Intent(a, MainActivity::class.java).putExtra("update", true), "update") }
-                            } else versionTap++
-                        }
+                            if (l != null) activity?.let { a -> openIntentAfterUnlock(a, Intent(a, MainActivity::class.java).putExtra("update", true), "update") }
+                        },
+                        onTap = { versionTap++ }
                     )
                 },
             contentAlignment = Alignment.TopEnd
@@ -481,7 +481,7 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                 fontWeight = if (updateAvail != null) FontWeight.Bold else FontWeight.Normal,
                 modifier = Modifier.padding(12.dp)
             ) else if (pendingUpdate != null && !covered) Text(
-                "\u25CF Upgrade available", color = Color(0xFF4CD97B).copy(alpha = if (night) 0.55f else 0.95f), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+                "\u25CF Upgrade", color = Color(0xFF4CD97B).copy(alpha = if (night) 0.55f else 0.95f), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
                 // Drifts with the rest of the screen so it never sits on the same pixels.
                 modifier = Modifier.offset { IntOffset(shiftAnim.x.coerceAtMost(0), shiftAnim.y.coerceAtLeast(0)) }.padding(12.dp) // only drifts left and down, never off the corner
             ) else if (showVersion) Text(
