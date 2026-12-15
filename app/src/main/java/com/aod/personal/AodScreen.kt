@@ -483,7 +483,7 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
             ) else if (pendingUpdate != null && !covered) Text(
                 "\u25CF Upgrade available", color = Color(0xFF4CD97B).copy(alpha = if (night) 0.55f else 0.95f), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
                 // Drifts with the rest of the screen so it never sits on the same pixels.
-                modifier = Modifier.offset { shiftAnim }.padding(12.dp)
+                modifier = Modifier.offset { IntOffset(shiftAnim.x.coerceAtMost(0), shiftAnim.y.coerceAtLeast(0)) }.padding(12.dp) // only drifts left and down, never off the corner
             ) else if (showVersion) Text(
                 "v${appVersion(ctx)}", color = dim.copy(alpha = 0.5f), fontSize = 11.sp,
                 modifier = Modifier.padding(12.dp)
