@@ -42,10 +42,8 @@ object NextAlarm {
             try {
                 if (!dumpGranted(ctx)) { status = "Permission missing (DUMP)"; AodLog.limited("alarmdump", 3_600_000L, "alarm list: not allowed (run: adb shell pm grant com.aod.personal android.permission.DUMP)"); fromDump = 0L; return@Thread }
                 val head = Regex("""Alarm\{\w+ type \d+ origWhen (\d+) flags \d+ .*procName=(\S+) (\S+)\}""")
-                val p = ProcessBuilder("dumpsys", "alarm").redirectErrorStream(true).start()
-                val killer = Thread { try { Thread.sleep(10_000); p.destroy() } catch (e: InterruptedException) {} }.also { it.start() }
                 var cur = 0L; var pkg = ""; var best = 0L; var owner = ""; var denied = ""; var lineCount = 0
-                p.inputStream.bufferedReader().useLines { lines ->
+                fun scan(lines: Sequence<String>) {
                     for (line in lines) {
                         lineCount++
                         if (denied.isEmpty() && line.contains("Permission Denial", ignoreCase = true)) denied = line.take(200)
@@ -57,13 +55,34 @@ object NextAlarm {
                         }
                     }
                 }
-                killer.interrupt()
+                var how = "dumpsys"
+                var exit = ""
+                try {
+                    val p = ProcessBuilder("dumpsys", "alarm").redirectErrorStream(true).start()
+                    val killer = Thread { try { Thread.sleep(10_000); p.destroy() } catch (e: InterruptedException) {} }.also { it.start() }
+                    p.inputStream.bufferedReader().useLines { scan(it) }
+                    exit = try { "exit ${p.waitFor()}" } catch (e: Exception) { "" }
+                    killer.interrupt()
+                } catch (e: Exception) { exit = "dumpsys failed: ${e.message}" }
+                // The dumpsys program may be blocked from an app: ask the alarm service directly instead.
+                if (lineCount == 0) {
+                    how = "direct"
+                    try {
+                        val sm = Class.forName("android.os.ServiceManager")
+                        val binder = sm.getMethod("getService", String::class.java).invoke(null, "alarm") as android.os.IBinder
+                        val pipe = android.os.ParcelFileDescriptor.createPipe()
+                        val reader = Thread { try { android.os.ParcelFileDescriptor.AutoCloseInputStream(pipe[0]).bufferedReader().useLines { scan(it) } } catch (e: Exception) { } }
+                        reader.start()
+                        try { binder.dump(pipe[1].fileDescriptor, arrayOf<String>()) } finally { pipe[1].close() }
+                        reader.join(10_000)
+                    } catch (e: Exception) { exit += " | direct failed: ${e.javaClass.simpleName} ${e.message}" }
+                }
                 fromDump = best
                 val hm = java.text.SimpleDateFormat("EEE HH:mm", java.util.Locale.getDefault())
                 status = if (best > 0) "Found your real alarm: ${hm.format(java.util.Date(best))} ($owner)"
                 else if (denied.isNotEmpty()) "The phone refused to list alarms: $denied"
-                else "Read the alarm list ($lineCount lines) but found no real alarm clock in it"
-                AodLog.limited("alarmdump", 10 * 60_000L, "alarm list: real next alarm " + (if (best > 0) "${java.text.SimpleDateFormat("EEE HH:mm", java.util.Locale.getDefault()).format(java.util.Date(best))} ($owner)" else "none found ($lineCount lines read${if (denied.isNotEmpty()) "; refused: $denied" else ""}; usage access ${usageGranted(ctx)})"))
+                else "Read the alarm list via $how ($lineCount lines${if (exit.isNotBlank()) "; $exit" else ""}) but found no real alarm clock in it"
+                AodLog.limited("alarmdump", 10 * 60_000L, "alarm list: " + status)
                 UiTick.n++
             } catch (e: Exception) {
                 status = "Couldn't read the alarm list: ${e.message}"
