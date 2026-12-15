@@ -389,7 +389,7 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
         uiScope.launch {
             val (l, err) = withContext(Dispatchers.IO) { Updater.check() }
             when {
-                err != null -> updateMsg = "Couldn't check: $err"
+                err != null -> updateMsg = if (err == "no internet connection") "\u25CB Offline" else "Couldn't check for updates"
                 l != null && l.build > Updater.installedBuild(ctx) -> { updateAvail = l; updateMsg = "Update ${l.name} ready \u2013 hold here" }
                 else -> updateMsg = "You have the latest (v${appVersion(ctx)})"
             }
@@ -477,7 +477,7 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
         ) {
             val msg = updateMsg
             if (msg != null) Text(
-                msg, color = (if (updateAvail != null) Color(0xFF4FA3FF) else dim).copy(alpha = if (night) 0.6f else 0.95f), fontSize = 12.sp, textAlign = TextAlign.End,
+                msg, color = (if (updateAvail != null) Color(0xFF4FA3FF) else dim).copy(alpha = if (night) 0.6f else 0.95f), fontSize = 12.sp, textAlign = TextAlign.End, maxLines = 1, softWrap = false,
                 fontWeight = if (updateAvail != null) FontWeight.Bold else FontWeight.Normal,
                 modifier = Modifier.padding(12.dp)
             ) else if (pendingUpdate != null && !covered) Text(
