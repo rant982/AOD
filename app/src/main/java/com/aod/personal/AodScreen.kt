@@ -541,6 +541,11 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                 // Alert open: if everything is too tall for the screen, the page scrolls so no text is ever stuck off the bottom.
                 .then(if (expanded != null) Modifier.verticalScroll(pageScroll) else Modifier)
                 .padding(24.dp)
+                // Modern pins the info row to the top edge, so leave room for the pixel shift to move it without running off the screen.
+                .then(if (Prefs.layoutStyle == 1 && Prefs.pixelShift) {
+                    val (px, py) = when (Prefs.shiftAmount) { 0 -> 12 to 24; 2 -> 40 to 80; else -> 24 to 48 }
+                    Modifier.padding(horizontal = px.dp, vertical = py.dp)
+                } else Modifier)
                 .offset { shiftAnim }
                 .graphicsLayer { alpha = dimK },
             horizontalAlignment = Alignment.CenterHorizontally,
