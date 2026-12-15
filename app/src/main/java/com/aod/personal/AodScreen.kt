@@ -375,6 +375,7 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
             if (!coveredNow) {
                 if (System.currentTimeMillis() - lastUpdateCheck > 30 * 60_000L) {
                     val (l, err) = withContext(Dispatchers.IO) { Updater.check() }
+                    AodLog.limited("updcheck", 20 * 60_000L, "update check: " + (if (err != null) "failed ($err)" else "latest build ${l?.build}, installed ${Updater.installedBuild(ctx)}"))
                     if (err == null) { lastUpdateCheck = System.currentTimeMillis(); lastPending = if (l != null && l.build > Updater.installedBuild(ctx)) l else null }
                 }
                 pendingUpdate = lastPending
@@ -452,7 +453,7 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
         if (!covered) Box(
             Modifier
                 .align(Alignment.TopEnd).systemBarsPadding()
-                .size(if (updateMsg != null) 300.dp else 72.dp, 56.dp)
+                .size(if (updateMsg != null) 300.dp else if (pendingUpdate != null) 190.dp else 72.dp, 56.dp)
                 .pointerInput(Unit) {
                     detectTapGestures(
                         // Press and hold for 2 seconds: look for an update.
@@ -480,7 +481,7 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                 fontWeight = if (updateAvail != null) FontWeight.Bold else FontWeight.Normal,
                 modifier = Modifier.padding(12.dp)
             ) else if (pendingUpdate != null && !covered) Text(
-                "\u25CF Upgrade available", color = Color(0xFF4FA3FF).copy(alpha = if (night) 0.55f else 0.95f), fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                "\u25CF Upgrade available", color = Color(0xFF4CD97B).copy(alpha = if (night) 0.55f else 0.95f), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
                 // Drifts with the rest of the screen so it never sits on the same pixels.
                 modifier = Modifier.offset { shiftAnim }.padding(12.dp)
             ) else if (showVersion) Text(
