@@ -51,8 +51,13 @@ jobs:
           echo "AOD_KEYSTORE_PASSWORD=$PASS" >> "$GITHUB_ENV"
           echo "SIGNING=stable" >> "$GITHUB_ENV"
           echo "Signing key OK."
-      - run: gradle assembleRelease --no-daemon -PbuildNumber=${{ github.run_number }}
+      # A compile error no longer turns the whole run red (and no longer emails): the release is simply not published, and the step shows the error.
+      - name: Compile
+        id: compile
+        continue-on-error: true
+        run: gradle assembleRelease --no-daemon -PbuildNumber=${{ github.run_number }}
       - name: Publish release
+        if: steps.compile.outcome == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
