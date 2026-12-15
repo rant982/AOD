@@ -708,7 +708,7 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                         batteryText?.let {
                             Line(it, infoC, 16, Modifier.onTapOnly { batteryExpanded = !batteryExpanded }.padding(vertical = 4.dp))
                         }
-                        alarmText?.let { Line(it, infoC, 16, Modifier.padding(vertical = 4.dp)) }
+                        alarmText?.let { Line(it, infoC, 16, Modifier.alarmHold { activity?.let { a -> openAlarmApp(a) } }.padding(vertical = 4.dp)) }
                     }
 
                     "WEATHER" -> weatherText?.let { w ->
@@ -794,7 +794,7 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                         )
                     }
                     // Modern: the next alarm lives in this card, under the appointment.
-                    if (modern) alarmText?.let { Line(it, infoC, 14, Modifier.padding(bottom = 2.dp)) }
+                    if (modern) alarmText?.let { Line(it, infoC, 14, Modifier.alarmHold { activity?.let { a -> openAlarmApp(a) } }.padding(bottom = 2.dp)) }
                     // The diary: always there, whatever the calendar line is (or isn't) showing. Tap to list what's coming up.
                     val timeFmt2 = SimpleDateFormat(if (Prefs.use24h) "HH:mm" else "h:mm a", Locale.getDefault())
                     Line(if (diaryOpen) "\uD83D\uDCC5 Diary \u25B4" else "\uD83D\uDCC5 Diary \u25BE", infoC.copy(alpha = 0.75f), 12, Modifier.onTapOnly { diaryOpen = !diaryOpen }.padding(vertical = 4.dp))
@@ -1289,6 +1289,23 @@ private fun Modifier.tapOrTriple(onTap: () -> Unit, onTriple: () -> Unit, taps: 
  */
 private fun openCalendarEvent(activity: Activity, e: CalEvent) =
     openIntentAfterUnlock(activity, CalendarRepo.viewIntent(e), "calendar line")
+
+/** Press and hold the alarm line: open the app the alarm belongs to (after unlocking). */
+private fun Modifier.alarmHold(onHold: () -> Unit): Modifier = composed {
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val act by rememberUpdatedState(onHold)
+    pointerInput(Unit) {
+        detectTapGestures(onLongPress = { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); act() })
+    }
+}
+
+private fun openAlarmApp(activity: Activity) {
+    val pm = activity.packageManager
+    val intent = listOf(Prefs.alarmPkg, "com.alarmclock.xtreme.free", "com.alarmclock.xtreme").filter { it.isNotBlank() }
+        .firstNotNullOfOrNull { pm.getLaunchIntentForPackage(it) }
+        ?: Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS)
+    openIntentAfterUnlock(activity, intent, "alarm")
+}
 
 private fun openWeather(activity: Activity) {
     val pkg = Prefs.weatherApp

@@ -142,6 +142,7 @@ object NextAlarm {
         if (info != null && !isBogus(info)) {
             cached = info.triggerTime
             Prefs.lastRealAlarm = cached
+            info.showIntent?.creatorPackage?.let { if (it != "android") Prefs.alarmPkg = it }
             status = "The phone reports your real alarm: " + java.text.SimpleDateFormat("EEE HH:mm", java.util.Locale.getDefault()).format(java.util.Date(info.triggerTime))
             return info.triggerTime
         }
