@@ -78,7 +78,10 @@ object Updater {
             else Latest(build, j.optString("name", tag), url, notesOf(j.optString("body"))) to null
         }
     } catch (e: Exception) {
-        null to (e.message ?: "Couldn't reach GitHub")
+        null to when (e) {
+            is java.net.UnknownHostException, is java.net.ConnectException, is java.net.SocketTimeoutException -> "no internet connection"
+            else -> e.message ?: "Couldn't reach GitHub"
+        }
     }
 
     /** Downloads the APK straight into an install session. Returns an error message, or null once the installer has it. */
