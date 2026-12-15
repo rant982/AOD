@@ -26,11 +26,8 @@ object NextAlarm {
     /** Whether the app may read the phone's alarm list (needs a one-off adb grant). */
     fun dumpGranted(ctx: Context) = ctx.checkSelfPermission("android.permission.DUMP") == android.content.pm.PackageManager.PERMISSION_GRANTED
 
-    /** The alarm service also insists on "Usage access" before it will list its alarms. */
-    fun usageGranted(ctx: Context): Boolean = try {
-        val ops = ctx.getSystemService(Context.APP_OPS_SERVICE) as android.app.AppOpsManager
-        ops.checkOpNoThrow("android:get_usage_stats", android.os.Process.myUid(), ctx.packageName) == android.app.AppOpsManager.MODE_ALLOWED
-    } catch (e: Exception) { false }
+    /** The alarm service also insists on this one (checked as a real permission, so the usage-access switch alone is not enough). */
+    fun usageGranted(ctx: Context): Boolean = ctx.checkSelfPermission("android.permission.PACKAGE_USAGE_STATS") == android.content.pm.PackageManager.PERMISSION_GRANTED
 
     /**
      * Reads `dumpsys alarm` and finds the earliest alarm clock that belongs to a real app (not the system's fake midnight one).

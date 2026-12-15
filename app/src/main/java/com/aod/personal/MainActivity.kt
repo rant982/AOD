@@ -506,8 +506,8 @@ private fun SettingsScreen() {
                     Text(
                         when {
                             NextAlarm.dumpGranted(ctx) && NextAlarm.usageGranted(ctx) -> "\u2713 Can see through the phone's fake midnight alarm."
-                            !NextAlarm.dumpGranted(ctx) -> "If the alarm is wrong or missing, on a computer run (once):\nadb shell pm grant com.aod.personal android.permission.DUMP\nadb shell appops set com.aod.personal GET_USAGE_STATS allow"
-                            else -> "One more step, on a computer (once):\nadb shell appops set com.aod.personal GET_USAGE_STATS allow\n(or turn on Usage access for My AOD in the phone's settings)"
+                            !NextAlarm.dumpGranted(ctx) -> "If the alarm is wrong or missing, on a computer run (once):\nadb shell pm grant com.aod.personal android.permission.DUMP\nadb shell pm grant com.aod.personal android.permission.PACKAGE_USAGE_STATS"
+                            else -> "One more step, on a computer (once):\nadb shell pm grant com.aod.personal android.permission.PACKAGE_USAGE_STATS"
                         },
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
