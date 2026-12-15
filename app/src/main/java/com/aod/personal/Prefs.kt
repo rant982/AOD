@@ -115,6 +115,7 @@ object Prefs {
     var showDate by B("showDate", true)
     var showBattery by B("showBattery", true)
     var showAlarm by B("showAlarm", true)
+    var lastRealAlarm by L("lastRealAlarm", 0L)
     var showMilliamps by B("showMilliamps", true)
     var showWeather by B("showWeather", true)
     var fahrenheit by B("fahrenheit", false)

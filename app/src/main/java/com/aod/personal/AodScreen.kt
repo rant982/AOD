@@ -670,7 +670,7 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                             Line(it, infoC, 16, Modifier.onTapOnly { batteryExpanded = !batteryExpanded }.padding(vertical = 4.dp))
                         }
                         // The next alarm, if one is set.
-                        val alarmAt = if (Prefs.showAlarm) remember(now) { (ctx.getSystemService(android.content.Context.ALARM_SERVICE) as android.app.AlarmManager).nextAlarmClock?.triggerTime } else null
+                        val alarmAt = if (Prefs.showAlarm) remember(now) { NextAlarm.read(ctx) } else null
                         if (alarmAt != null && alarmAt > now) {
                             val tf = SimpleDateFormat(if (Prefs.use24h) "HH:mm" else "h:mm a", Locale.getDefault())
                             val dayStart = java.util.Calendar.getInstance().apply { timeInMillis = now; set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0) }.timeInMillis
