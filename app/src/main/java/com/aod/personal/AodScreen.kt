@@ -861,6 +861,7 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                             HideChip(if (it.playing) "Pause" else "Play", infoC, if (it.playing) "\u23F8" else "\u25B6") { NotifService.mediaPlayPause(); mediaTick++ }
                             HideChip("Stop", infoC, "\u23F9") { NotifService.mediaStop(); mediaControls = false }
                             HideChip("15 s", infoC, "\u23E9") { NotifService.mediaSeek(15_000); mediaTick++ }
+                            if (it.canLike) HideChip(if (it.liked) "Liked" else "Like", infoC, if (it.liked) "\u2665" else "+") { NotifService.mediaLike(); mediaTick++ }
                         }
                     }
                     // A reader or player with no media session (e.g. a text-to-speech app): its own buttons, after one tap on the line.

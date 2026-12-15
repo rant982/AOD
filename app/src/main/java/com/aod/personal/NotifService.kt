@@ -68,6 +68,7 @@ class NotifService : NotificationListenerService() {
 
         fun mediaPlayPause() { instance?.playPause() }
         fun mediaStop() { instance?.stopPlayer() }
+        fun mediaLike() { instance?.likeTrack() }
         fun mediaSeek(deltaMs: Long) { instance?.seekBy(deltaMs) }
 
         fun dismiss(key: String) {
@@ -327,13 +328,33 @@ class NotifService : NotificationListenerService() {
         val c = currentController()
         val md = c?.metadata
         val title = md?.getString(MediaMetadata.METADATA_KEY_TITLE)
+        val like = c?.let { likeAction(it) }
         NotifRepo.media.value = if (c == null || title.isNullOrBlank()) null
-        else MediaInfo(title, md.getString(MediaMetadata.METADATA_KEY_ARTIST).orEmpty(), c.playbackState?.state == PlaybackState.STATE_PLAYING)
+        else MediaInfo(title, md.getString(MediaMetadata.METADATA_KEY_ARTIST).orEmpty(), c.playbackState?.state == PlaybackState.STATE_PLAYING, like != null, like?.second == true)
         // A paused track fades from the screen after a while: look again in a minute.
         if (c != null && c.playbackState?.state == PlaybackState.STATE_PAUSED) {
             refreshHandler.removeCallbacks(recheckMedia)
             refreshHandler.postDelayed(recheckMedia, 60_000L)
         }
+    }
+
+    private val likeWords = Regex("like|heart|favou?rite|save|add to|thumb", RegexOption.IGNORE_CASE)
+    private val unlikeWords = Regex("remove|unlike|unsave|liked|saved|delete|undo", RegexOption.IGNORE_CASE)
+
+    /** The player's own "like" button (Spotify exposes it as a custom action): the action, and whether the track is already liked. */
+    private fun likeAction(c: MediaController): Pair<PlaybackState.CustomAction, Boolean>? {
+        val acts = c.playbackState?.customActions ?: return null
+        if (acts.isNotEmpty()) AodLog.limited("custom-${c.packageName}", 600_000, "media buttons ${c.packageName}: " + acts.joinToString { "${it.action} / ${it.name}" })
+        val a = acts.firstOrNull { likeWords.containsMatchIn(it.action) || likeWords.containsMatchIn(it.name) } ?: return null
+        return a to (unlikeWords.containsMatchIn(a.action) || unlikeWords.containsMatchIn(a.name))
+    }
+
+    fun likeTrack() {
+        val c = currentController() ?: return
+        val a = likeAction(c)?.first ?: return
+        c.transportControls.sendCustomAction(a, null)
+        AodLog.add("media: like/unlike (${c.packageName}: ${a.action})")
+        refreshHandler.postDelayed({ updateMedia() }, 1200)
     }
 
     /** Pause if playing, play if paused. */
