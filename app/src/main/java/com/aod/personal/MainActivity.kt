@@ -511,6 +511,8 @@ private fun SettingsScreen() {
                         },
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    Text("Last look: ${NextAlarm.status}", style = MaterialTheme.typography.bodySmall)
+                    OutlinedButton({ NextAlarm.refreshFromDump(ctx, true) }) { Text("Look for my alarm now") }
                 }
             }
             settingItem { SwitchRow("Battery current in mA (+ charging, - on battery)", Prefs.showMilliamps) { Prefs.showMilliamps = it } }

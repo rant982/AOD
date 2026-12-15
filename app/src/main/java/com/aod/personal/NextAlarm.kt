@@ -9,6 +9,9 @@ import java.util.Calendar
  * (DNS_DAILY_FLUSH), which hides the real alarm whenever that is later than the coming midnight.
  */
 object NextAlarm {
+    /** What the last look found, for the Settings screen. */
+    var status by androidx.compose.runtime.mutableStateOf("not checked yet")
+
     private var cached = 0L // last genuine alarm seen
     /** True when the time shown is a guess from the last real alarm's time of day (the phone only reports the fake midnight one). */
     @Volatile var estimated = false
@@ -31,14 +34,14 @@ object NextAlarm {
      * Reads `dumpsys alarm` and finds the earliest alarm clock that belongs to a real app (not the system's fake midnight one).
      * Runs on its own thread; the screen picks the answer up on its next minute tick.
      */
-    private fun refreshFromDump(ctx: Context) {
+    fun refreshFromDump(ctx: Context, force: Boolean = false) {
         val now = System.currentTimeMillis()
-        if (dumping || now - dumpAt < 5 * 60_000L) return
+        if (dumping || (!force && now - dumpAt < 5 * 60_000L)) return
         dumping = true
         dumpAt = now
         Thread {
             try {
-                if (!dumpGranted(ctx)) { AodLog.limited("alarmdump", 3_600_000L, "alarm list: not allowed (run: adb shell pm grant com.aod.personal android.permission.DUMP)"); fromDump = 0L; return@Thread }
+                if (!dumpGranted(ctx)) { status = "Permission missing (DUMP)"; AodLog.limited("alarmdump", 3_600_000L, "alarm list: not allowed (run: adb shell pm grant com.aod.personal android.permission.DUMP)"); fromDump = 0L; return@Thread }
                 val head = Regex("""Alarm\{\w+ type \d+ origWhen (\d+) flags \d+ .*procName=(\S+) (\S+)\}""")
                 val p = ProcessBuilder("dumpsys", "alarm").redirectErrorStream(true).start()
                 val killer = Thread { try { Thread.sleep(10_000); p.destroy() } catch (e: InterruptedException) {} }.also { it.start() }
@@ -57,9 +60,14 @@ object NextAlarm {
                 }
                 killer.interrupt()
                 fromDump = best
+                val hm = java.text.SimpleDateFormat("EEE HH:mm", java.util.Locale.getDefault())
+                status = if (best > 0) "Found your real alarm: ${hm.format(java.util.Date(best))} ($owner)"
+                else if (denied.isNotEmpty()) "The phone refused to list alarms: $denied"
+                else "Read the alarm list ($lineCount lines) but found no real alarm clock in it"
                 AodLog.limited("alarmdump", 10 * 60_000L, "alarm list: real next alarm " + (if (best > 0) "${java.text.SimpleDateFormat("EEE HH:mm", java.util.Locale.getDefault()).format(java.util.Date(best))} ($owner)" else "none found ($lineCount lines read${if (denied.isNotEmpty()) "; refused: $denied" else ""}; usage access ${usageGranted(ctx)})"))
                 UiTick.n++
             } catch (e: Exception) {
+                status = "Couldn't read the alarm list: ${e.message}"
                 AodLog.limited("alarmdump", 3_600_000L, "alarm list failed: ${e.message}")
             } finally { dumping = false }
         }.start()
@@ -94,9 +102,10 @@ object NextAlarm {
         if (info != null && !isBogus(info)) {
             cached = info.triggerTime
             Prefs.lastRealAlarm = cached
+            status = "The phone reports your real alarm: " + java.text.SimpleDateFormat("EEE HH:mm", java.util.Locale.getDefault()).format(java.util.Date(info.triggerTime))
             return info.triggerTime
         }
-        if (info == null) return null // no alarm set at all
+        if (info == null) { status = "The phone says no alarm is set"; return null }
         // The phone's first alarm is the fake midnight one: read the alarm list for the real one.
         refreshFromDump(ctx)
         if (fromDump > now) return fromDump
