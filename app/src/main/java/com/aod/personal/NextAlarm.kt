@@ -77,11 +77,20 @@ object NextAlarm {
                         reader.join(10_000)
                     } catch (e: Exception) { exit += " | direct failed: ${e.javaClass.simpleName} ${e.message}" }
                 }
+                var probe = ""
+                if (best == 0L && lineCount == 0) {
+                    // Does this phone let the app dump anything at all? (tells "alarm list blocked" from "dumps blocked")
+                    probe = try {
+                        val q = ProcessBuilder("dumpsys", "battery").redirectErrorStream(true).start()
+                        val n = q.inputStream.bufferedReader().useLines { it.count() }
+                        "; test dump of the battery service gave $n lines"
+                    } catch (e: Exception) { "; test dump failed: ${e.message}" }
+                }
                 fromDump = best
                 val hm = java.text.SimpleDateFormat("EEE HH:mm", java.util.Locale.getDefault())
                 status = if (best > 0) "Found your real alarm: ${hm.format(java.util.Date(best))} ($owner)"
                 else if (denied.isNotEmpty()) "The phone refused to list alarms: $denied"
-                else "Read the alarm list via $how ($lineCount lines${if (exit.isNotBlank()) "; $exit" else ""}) but found no real alarm clock in it"
+                else "Read the alarm list via $how ($lineCount lines${if (exit.isNotBlank()) "; $exit" else ""}) but found no real alarm clock in it$probe"
                 AodLog.limited("alarmdump", 10 * 60_000L, "alarm list: " + status)
                 UiTick.n++
             } catch (e: Exception) {
@@ -89,6 +98,19 @@ object NextAlarm {
                 AodLog.limited("alarmdump", 3_600_000L, "alarm list failed: ${e.message}")
             } finally { dumping = false }
         }.start()
+    }
+
+    private var watching = false
+
+    /** Notices the moment the phone's next alarm changes (just after midnight the real one appears), so it is remembered even with the screen off. */
+    fun watch(ctx: Context) {
+        if (watching) return
+        watching = true
+        val app = ctx.applicationContext
+        app.registerReceiver(object : android.content.BroadcastReceiver() {
+            override fun onReceive(c: Context, i: android.content.Intent) { read(app) }
+        }, android.content.IntentFilter(AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED))
+        read(app)
     }
 
     private val timeRx = Regex("""(?<!\d)(\d{1,2})[:.](\d{2})\s*([AaPp])?\.?[Mm]?\.?(?!\d)""")
@@ -127,7 +149,9 @@ object NextAlarm {
         // The phone's first alarm is the fake midnight one: read the alarm list for the real one.
         refreshFromDump(ctx)
         if (fromDump > now) return fromDump
-        // Only the fake midnight alarm (or nothing) is visible: say nothing rather than guess.
+        // The alarm list can't be read: use the real alarm the phone showed once the fake one was out of the way. That is a
+        // time the phone really reported (not a guess); it only goes stale if you change that alarm afterwards.
+        if (Prefs.lastRealAlarm > now) return Prefs.lastRealAlarm
         return null
     }
 

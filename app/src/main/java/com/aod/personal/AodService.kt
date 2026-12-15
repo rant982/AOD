@@ -258,6 +258,7 @@ class AodService : Service() {
             addAction(Intent.ACTION_SCREEN_ON)
         })
         registerReceiver(unlockReceiver, IntentFilter(Intent.ACTION_USER_PRESENT))
+        NextAlarm.watch(this)
         // The app was restarted while the screen was switched off for pocket sleep: keep watching for it to be uncovered.
         if (Prefs.pocketSleepAt > 0) {
             if (System.currentTimeMillis() - Prefs.pocketSleepAt < 6 * 3_600_000L && !getSystemService(PowerManager::class.java).isInteractive) {
