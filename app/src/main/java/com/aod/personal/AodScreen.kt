@@ -597,13 +597,15 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
             val replyingNow = replying != null && replying == expanded
             // Blocks are drawn in the order chosen in Settings.
             if (!modern && Holiday.active(now) && expanded == null && !reading && !replyingNow) Line(Holiday.greeting(now), infoC, 15, Modifier.padding(top = 18.dp))
-            val sequence = if (modern) listOf("INFO", "FILL", "LOGO", "GREET", "CLOCK", "FILL", "CALENDAR", "MUSIC", "NOTIFS") else order
+            val sequence = if (modern) listOf("INFO", "FILL", "LOGO", "GREET", "CLOCK", "GAP", "CALENDAR", "MUSIC", "NOTIFS", "FILLEND") else order
             sequence.forEachIndexed { idx, key ->
                 if (reading && key in setOf("BATTERY", "WEATHER", "CALENDAR", "MUSIC", "INFO")) return@forEachIndexed
                 if (replyingNow && key != "NOTIFS") return@forEachIndexed // typing a reply: only the message and the reply box
                 when (key) {
                     // Modern: with nothing open, the gaps stretch so the info row sits at the top and the cards and icons at the bottom.
-                    "FILL" -> if (expanded == null) androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                    "FILL" -> if (expanded == null) androidx.compose.foundation.layout.Spacer(Modifier.weight(0.55f))
+                    "FILLEND" -> if (expanded == null) androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                    "GAP" -> androidx.compose.foundation.layout.Spacer(Modifier.height(if (expanded == null) 20.dp else 4.dp))
                     "GREET" -> if (Holiday.active(now) && expanded == null) Line(Holiday.greeting(now), infoC, 15, Modifier.padding(top = 6.dp))
                     // Modern: date, battery, alarm and weather in one small row.
                     "INFO" -> FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.fillMaxWidth()) {
@@ -612,9 +614,19 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                         batteryText?.let { Text(it, color = dim2, fontSize = 14.sp, modifier = Modifier.onTapOnly { batteryExpanded = !batteryExpanded }) }
                         alarmText?.let { Text(it, color = dim2, fontSize = 14.sp) }
                         weatherText?.let { w ->
-                            val first = w.lines().firstOrNull { "\u00B0" in it } ?: w.lines().first()
-                            Text(first, color = dim2, fontSize = 14.sp, modifier = Modifier.onTapOnly { activity?.let { act -> openWeather(act) } })
+                            val first = if (weatherExpanded) w else (w.lines().firstOrNull { "\u00B0" in it } ?: w.lines().first())
+                            // Tap: expand (and refresh). Tap again: open the weather app. Same as Classic.
+                            Text(first, color = dim2, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.onTapOnly {
+                                if (!weatherExpanded) {
+                                    weatherExpanded = true
+                                    if (System.currentTimeMillis() - Prefs.wTime > 20_000L) refreshWeather()
+                                } else {
+                                    weatherExpanded = false
+                                    activity?.let { act -> openWeather(act) }
+                                }
+                            })
                         }
+                    }
                     }
 
                     "LOGO" -> Logo(accent)
