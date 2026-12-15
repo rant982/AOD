@@ -10,6 +10,25 @@ import java.util.Calendar
  */
 object NextAlarm {
     private var cached = 0L // last genuine alarm seen
+    @Volatile private var fromNotif = 0L // alarm time read from the alarm app's "upcoming alarm" notification
+
+    private val timeRx = Regex("""(?<!\d)(\d{1,2})[:.](\d{2})\s*([AaPp])?\.?[Mm]?\.?(?!\d)""")
+
+    /** Called with whatever text the alarm app's notifications carry; picks out the time. Null/blank clears it. */
+    fun setFromNotification(text: String?) {
+        if (text.isNullOrBlank()) { fromNotif = 0L; return }
+        val m = timeRx.find(text) ?: run { fromNotif = 0L; return }
+        var h = m.groupValues[1].toInt()
+        val min = m.groupValues[2].toInt()
+        val ap = m.groupValues[3].lowercase()
+        if (min > 59 || h > 23) { fromNotif = 0L; return }
+        if (ap == "p" && h < 12) h += 12
+        if (ap == "a" && h == 12) h = 0
+        val now = System.currentTimeMillis()
+        val c = Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY, h); set(Calendar.MINUTE, min); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }
+        if (c.timeInMillis <= now) c.add(Calendar.DAY_OF_YEAR, 1)
+        fromNotif = c.timeInMillis
+    }
 
     /** Time of the next real alarm, or null if none can be determined. */
     fun read(ctx: Context): Long? {
@@ -20,6 +39,8 @@ object NextAlarm {
             Prefs.lastRealAlarm = cached
             return info.triggerTime
         }
+        // The alarm app's own notification says when its next alarm is: better than a guess.
+        if (info != null && fromNotif > now) return fromNotif
         // Only the fake midnight one (or nothing) is visible: fall back to the last real alarm we saw, while it is still ahead.
         if (cached == 0L) cached = Prefs.lastRealAlarm
         return if (info != null && cached > now) cached else null

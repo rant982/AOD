@@ -193,7 +193,26 @@ class NotifService : NotificationListenerService() {
     }
     override fun onNotificationRemoved(sbn: StatusBarNotification) = refreshSoon(false)
 
+    /** Alarm Clock Xtreme shows the next alarm in a notification: read the time from it (the phone's own next-alarm value is wrong on some vivos). */
+    private fun readAlarmApp() {
+        try {
+            val sbn = activeNotifications.orEmpty().firstOrNull { it.packageName.startsWith("com.alarmclock.xtreme") }
+            if (sbn == null) { NextAlarm.setFromNotification(null); return }
+            val n = sbn.notification
+            val x = n.extras
+            val acts = n.actions?.joinToString { it.title?.toString().orEmpty() }.orEmpty()
+            val text = listOf(Notification.EXTRA_TITLE, Notification.EXTRA_TEXT, Notification.EXTRA_BIG_TEXT, Notification.EXTRA_SUB_TEXT)
+                .mapNotNull { x.getCharSequence(it)?.toString() }.plus(n.tickerText?.toString().orEmpty()).joinToString(" | ")
+            AodLog.limited("alarmapp", 600_000, "alarm app notification: cat=${n.category} text=$text actions=$acts")
+            // One that is ringing right now (snooze/dismiss buttons) is not the "next" alarm.
+            val ringing = n.category == Notification.CATEGORY_ALARM || Regex("snooze|dismiss", RegexOption.IGNORE_CASE).containsMatchIn(acts)
+            NextAlarm.setFromNotification(if (ringing) null else text)
+        } catch (e: Exception) {
+        }
+    }
+
     fun refresh(emit: Boolean) {
+        readAlarmApp()
         if (iconCache.size > 80) iconCache.clear()
         Prefs.init(this)
         val blocked = Prefs.blocked
