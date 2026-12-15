@@ -226,11 +226,42 @@ private fun SettingsScreen() {
     // Items before the first section: title, status, updates, enable, lock test, preview, jump menu, sticky preview.
     val prelude = 8
     LaunchedEffect(openSec) { openSec?.let { listState.animateScrollToItem(prelude + sections.indexOf(it)) } }
+    var query by remember { mutableStateOf("") }
     LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("My AOD", style = MaterialTheme.typography.headlineMedium)
             }
+        }
+        // Search every setting: type "alarm" to see whether it is on, flip it there, or jump to where it lives.
+        item {
+            OutlinedTextField(
+                query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
+                placeholder = { Text("Search settings (e.g. alarm, weather, swipe)") },
+                leadingIcon = { Text("\uD83D\uDD0D") },
+                trailingIcon = if (query.isNotEmpty()) ({ Text("\u2715", Modifier.clickable { query = "" }.padding(12.dp)) }) else null,
+                shape = RoundedCornerShape(14.dp)
+            )
+        }
+        if (query.isNotBlank()) {
+            val words = query.trim().lowercase().split(Regex("\\s+"))
+            val hits = SETTINGS_INDEX.filter { h -> words.all { w -> (h.label + " " + h.section).lowercase().contains(w) } }
+            if (hits.isEmpty()) item { Text("Nothing matches \"${query.trim()}\".", style = MaterialTheme.typography.bodyMedium) }
+            items(hits) { h ->
+                var on by remember(h, tick, query) { mutableStateOf(h.state?.invoke() == "On") }
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainer)
+                        .clickable { openSec = h.section; query = "" }.padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(h.label.substringBefore(" (").substringBefore(": ").take(80), style = MaterialTheme.typography.bodyLarge)
+                        Text(h.section + (h.state?.let { st -> val v = if (h.set != null) (if (on) "On" else "Off") else st(); if (v.isNotBlank()) " \u00B7 $v" else "" } ?: ""), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (h.set != null) Switch(on, { on = it; h.set.invoke(it) }) else Text("Open \u203A", color = MaterialTheme.colorScheme.primary)
+                }
+            }
+            return@LazyColumn
         }
         item {
             val (bg, head, body) = when {

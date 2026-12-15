@@ -592,7 +592,7 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                     val dayStart = java.util.Calendar.getInstance().apply { timeInMillis = now; set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0) }.timeInMillis
                     val days = ((alarmAt - dayStart) / 86_400_000L).toInt()
                     val prefix = when { days <= 0 -> ""; days == 1 -> "Tomorrow "; else -> SimpleDateFormat("EEE ", Locale.getDefault()).format(Date(alarmAt)) }
-                    "\u23F0 $prefix${tf.format(Date(alarmAt))}"
+                    "\u23F0 ${if (NextAlarm.estimated) "~" else ""}$prefix${tf.format(Date(alarmAt))}"
                 } else null
             }
             val modern = Prefs.layoutStyle == 1
