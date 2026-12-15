@@ -84,6 +84,7 @@ object Prefs {
     var clockStyle by I("clockStyle", 0) // 0 single line, 1 stacked, 2 bold + light, 3 analog
     /** Which analog face (see ANALOG_FACES). */
     var analogFace by I("analogFace", 0)
+    var layoutStyle by I("layoutStyle", 1) // 0 Classic, 1 Modern (info row on top, clock in the middle, cards below)
     var tz2On by B("tz2On", false)
     var tz2Id by S("tz2Id", "Europe/London")
     var tz2Name by S("tz2Name", "London")

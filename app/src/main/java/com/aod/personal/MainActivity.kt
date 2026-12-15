@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -83,7 +84,12 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         Prefs.init(this)
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme()) {
+            MaterialTheme(colorScheme = darkColorScheme(
+                primary = Color(0xFF6CC4FF), onPrimary = Color(0xFF00334D), primaryContainer = Color(0xFF004A6E), onPrimaryContainer = Color(0xFFCDE9FF),
+                secondaryContainer = Color(0xFF1E4C6B), onSecondaryContainer = Color(0xFFD6EEFF),
+                background = Color(0xFF0C1014), surface = Color(0xFF0C1014), surfaceVariant = Color(0xFF1A2128), onSurfaceVariant = Color(0xFFB6C4CF),
+                surfaceContainer = Color(0xFF151B21), outline = Color(0xFF4A5963), outlineVariant = Color(0xFF2B353D)
+            )) {
                 Surface(Modifier.fillMaxSize()) {
                     Box(Modifier.fillMaxSize()) {
                         SettingsScreen()
@@ -316,7 +322,7 @@ private fun SettingsScreen() {
 
         item {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                sections.forEach { t -> OutlinedButton({ openSec = t }) { Text(if (t == "Diagnostics") "Log & diagnostics" else t) } }
+                sections.forEach { t -> val lab = if (t == "Diagnostics") "Log & diagnostics" else t; if (openSec == t) androidx.compose.material3.FilledTonalButton({ openSec = t }) { Text(lab) } else OutlinedButton({ openSec = t }) { Text(lab) } }
             }
         }
 
@@ -329,7 +335,11 @@ private fun SettingsScreen() {
 
         item { SectionHeader("Clock", openSec == "Clock") { openSec = if (openSec == "Clock") null else "Clock" } }
         if (openSec == "Clock") {
-            item {
+            settingItem {
+                var lay by remember { mutableIntStateOf(Prefs.layoutStyle) }
+                Chips("Layout", listOf("Classic", "Modern"), lay.let { if (it == 1) 1 else 0 }) { lay = it; Prefs.layoutStyle = it }
+            }
+            settingItem {
                 var style by remember { mutableIntStateOf(Prefs.clockStyle) }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Chips("Style", listOf("Single line", "Stacked", "Bold + light", "Analog"), style) { style = it; Prefs.clockStyle = it }
@@ -339,7 +349,7 @@ private fun SettingsScreen() {
                     }
                 }
             }
-            item {
+            settingItem {
                 var on by remember { mutableStateOf(Prefs.tz2On) }
                 var name by remember { mutableStateOf(Prefs.tz2Name) }
                 var id by remember { mutableStateOf(Prefs.tz2Id) }
@@ -361,36 +371,36 @@ private fun SettingsScreen() {
                     if (on) {
                         Text("Showing: $name", style = MaterialTheme.typography.bodySmall)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            cities.forEach { (n, z) -> FilterChip(id == z, { name = n; id = z; Prefs.tz2Name = n; Prefs.tz2Id = z }, { Text(n) }) }
+                            cities.forEach { (n, z) -> SelChip(id == z, { name = n; id = z; Prefs.tz2Name = n; Prefs.tz2Id = z }, { Text(n) }) }
                         }
                         OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), label = { Text("Another place (type a city)") }, singleLine = true)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             found.forEach { z ->
                                 val n = z.substringAfterLast('/').replace('_', ' ')
-                                FilterChip(id == z, { name = n; id = z; Prefs.tz2Name = n; Prefs.tz2Id = z; q = "" }, { Text(n) })
+                                SelChip(id == z, { name = n; id = z; Prefs.tz2Name = n; Prefs.tz2Id = z; q = "" }, { Text(n) })
                             }
                         }
                         Chips("Layout", listOf("Small, below", "Same size, below", "Side by side", "Small, one line"), layout) { layout = it; Prefs.tz2Layout = it }
                     }
                 }
             }
-            item { SwitchRow("Festive theme: snow, lights and a greeting, shown by itself at Christmas time (18 Dec to 1 Jan) and during Hanukkah", Prefs.holiday) { Prefs.holiday = it } }
-            item { SwitchRow("Turn the phone on its side for a full-screen bedside clock", Prefs.landscapeClock) { Prefs.landscapeClock = it } }
-            item {
+            settingItem { SwitchRow("Festive theme: snow, lights and a greeting, shown by itself at Christmas time (18 Dec to 1 Jan) and during Hanukkah", Prefs.holiday) { Prefs.holiday = it } }
+            settingItem { SwitchRow("Turn the phone on its side for a full-screen bedside clock", Prefs.landscapeClock) { Prefs.landscapeClock = it } }
+            settingItem {
                 var font by remember { mutableIntStateOf(Prefs.font) }
                 Chips("Font", listOf("Sans", "Serif", "Mono", "Script"), font) { font = it; Prefs.font = it }
             }
-            item { SwitchRow("24-hour clock", Prefs.use24h) { Prefs.use24h = it } }
-            item { MainColourEditor() }
-            item { ColorSetting("Time colour (hours)", Prefs.clockColor, "Same as main colour") { Prefs.clockColor = it } }
-            item { ColorSetting("Minutes colour", Prefs.clockMinColor, "Automatic") { Prefs.clockMinColor = it } }
-            item { SliderRow("Clock size", Prefs.clockScale, 0.6f..1.4f) { Prefs.clockScale = it } }
-            item { SliderRow("Spacing between items", Prefs.blockGap, 0f..60f) { Prefs.blockGap = it } }
-            item { Text("Daytime brightness follows your phone's brightness setting (including automatic).", style = MaterialTheme.typography.bodySmall) }
-            item { SwitchRow("Dim at night when Do Not Disturb is on", Prefs.nightDim) { Prefs.nightDim = it } }
-            item { SwitchRow("Only during night hours (Do Not Disturb in the daytime, e.g. an interview, stays bright)", Prefs.nightHoursOnly) { Prefs.nightHoursOnly = it; tick++ } }
+            settingItem { SwitchRow("24-hour clock", Prefs.use24h) { Prefs.use24h = it } }
+            settingItem { MainColourEditor() }
+            settingItem { ColorSetting("Time colour (hours)", Prefs.clockColor, "Same as main colour") { Prefs.clockColor = it } }
+            settingItem { ColorSetting("Minutes colour", Prefs.clockMinColor, "Automatic") { Prefs.clockMinColor = it } }
+            settingItem { SliderRow("Clock size", Prefs.clockScale, 0.6f..1.4f) { Prefs.clockScale = it } }
+            settingItem { SliderRow("Spacing between items", Prefs.blockGap, 0f..60f) { Prefs.blockGap = it } }
+            settingItem { Text("Daytime brightness follows your phone's brightness setting (including automatic).", style = MaterialTheme.typography.bodySmall) }
+            settingItem { SwitchRow("Dim at night when Do Not Disturb is on", Prefs.nightDim) { Prefs.nightDim = it } }
+            settingItem { SwitchRow("Only during night hours (Do Not Disturb in the daytime, e.g. an interview, stays bright)", Prefs.nightHoursOnly) { Prefs.nightHoursOnly = it; tick++ } }
             if (Prefs.nightHoursOnly) {
-                item {
+                settingItem {
                     var bySun by remember { mutableStateOf(Prefs.nightBySun) }
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         SwitchRow("Night follows sunset and sunrise where you are", bySun) { bySun = it; Prefs.nightBySun = it; tick++ }
@@ -420,7 +430,7 @@ private fun SettingsScreen() {
                     Chips("Night ends at", opts.map { "%02d:00".format(it) }, opts.indexOf(to).coerceAtLeast(0)) { to = opts[it]; Prefs.nightTo = to }
                 }
             }
-            item {
+            settingItem {
                 // One control for both: it sets how bright the screen's backlight is and how bright the clock and icons are drawn.
                 SliderRow("Night brightness (left = dimmest that is still visible)", ((Prefs.nightContent - 0.2f) / 0.75f).coerceIn(0f, 1f), 0f..1f) { v ->
                     Prefs.nightContent = 0.2f + 0.75f * v
@@ -432,45 +442,45 @@ private fun SettingsScreen() {
 
         item { SectionHeader("Screen order (top to bottom)", openSec == "Screen order") { openSec = if (openSec == "Screen order") null else "Screen order" } }
         if (openSec == "Screen order") {
-            item { OrderEditor() }
+            settingItem { OrderEditor() }
 
         }
 
         item { SectionHeader("Logo", openSec == "Logo") { openSec = if (openSec == "Logo") null else "Logo" } }
         if (openSec == "Logo") {
-            item {
+            settingItem {
                 var mode by remember(tick) { mutableIntStateOf(Prefs.logoMode) }
                 Chips("Show", listOf("None", "Image", "Text"), mode) { mode = it; Prefs.logoMode = it }
             }
-            item { OutlinedButton({ imagePicker.launch("image/*") }) { Text("Choose logo image") } }
-            item {
+            settingItem { OutlinedButton({ imagePicker.launch("image/*") }) { Text("Choose logo image") } }
+            settingItem {
                 var text by remember { mutableStateOf(Prefs.logoText) }
                 OutlinedTextField(text, { text = it; Prefs.logoText = it }, Modifier.fillMaxWidth(), label = { Text("Logo text") }, singleLine = true)
             }
-            item { ColorSetting("Logo text colour", Prefs.logoColor, "Automatic") { Prefs.logoColor = it } }
+            settingItem { ColorSetting("Logo text colour", Prefs.logoColor, "Automatic") { Prefs.logoColor = it } }
 
         }
 
         item { SectionHeader("Info lines", openSec == "Info lines") { openSec = if (openSec == "Info lines") null else "Info lines" } }
         if (openSec == "Info lines") {
-            item { ColorSetting("Info line colour (date, battery, weather, calendar, music)", Prefs.infoColor, "Automatic") { Prefs.infoColor = it } }
-            item { SwitchRow("Date", Prefs.showDate) { Prefs.showDate = it } }
-            item { SwitchRow("Battery", Prefs.showBattery) { Prefs.showBattery = it } }
-            item { SwitchRow("Next alarm (shown with the battery, only when one is set)", Prefs.showAlarm) { Prefs.showAlarm = it } }
-            item { SwitchRow("Battery current in mA (+ charging, - on battery)", Prefs.showMilliamps) { Prefs.showMilliamps = it } }
-            item {
+            settingItem { ColorSetting("Info line colour (date, battery, weather, calendar, music)", Prefs.infoColor, "Automatic") { Prefs.infoColor = it } }
+            settingItem { SwitchRow("Date", Prefs.showDate) { Prefs.showDate = it } }
+            settingItem { SwitchRow("Battery", Prefs.showBattery) { Prefs.showBattery = it } }
+            settingItem { SwitchRow("Next alarm (shown with the battery, only when one is set)", Prefs.showAlarm) { Prefs.showAlarm = it } }
+            settingItem { SwitchRow("Battery current in mA (+ charging, - on battery)", Prefs.showMilliamps) { Prefs.showMilliamps = it } }
+            settingItem {
                 Text(
                     "Battery symbol: 🔋 on battery or full, 🐢 slow charging (under 1000 mA), 🔌 normal, ⚡ fast (3000 mA+), 🚀 super fast (6000 mA+). \"wireless\" is added when charging wirelessly.",
                     style = MaterialTheme.typography.bodySmall
                 )
             }
-            item { SwitchRow("Weather", Prefs.showWeather) { Prefs.showWeather = it } }
-            item { SwitchRow("Use °F", Prefs.fahrenheit) { Prefs.fahrenheit = it } }
-            item {
+            settingItem { SwitchRow("Weather", Prefs.showWeather) { Prefs.showWeather = it } }
+            settingItem { SwitchRow("Use °F", Prefs.fahrenheit) { Prefs.fahrenheit = it } }
+            settingItem {
                 var style by remember { mutableIntStateOf(Prefs.weatherStyle) }
                 Chips("Weather detail", listOf("Temp only", "With description", "Full"), style) { style = it; Prefs.weatherStyle = it }
             }
-            item {
+            settingItem {
                 val appLabel = remember(tick, showWeatherApp) {
                     val pkg = Prefs.weatherApp
                     if (pkg.isEmpty()) "Google weather (browser)" else try {
@@ -484,7 +494,7 @@ private fun SettingsScreen() {
                     OutlinedButton({ showWeatherApp = true }) { Text("Forecast opens in: $appLabel") }
                 }
             }
-            item {
+            settingItem {
                 var lat by remember { mutableStateOf(Prefs.lat) }
                 var lon by remember { mutableStateOf(Prefs.lon) }
                 Column {
@@ -495,40 +505,40 @@ private fun SettingsScreen() {
                     }
                 }
             }
-            item { SwitchRow("Next calendar event", Prefs.showCalendar) { Prefs.showCalendar = it } }
-            item { DiaryColours() }
-            item {
+            settingItem { SwitchRow("Next calendar event", Prefs.showCalendar) { Prefs.showCalendar = it } }
+            settingItem { DiaryColours() }
+            settingItem {
                 var cs by remember { mutableIntStateOf(Prefs.calendarStyle) }
                 Chips("Calendar line", listOf("Name, time and title (tap for end time)", "Always full detail"), cs) { cs = it; Prefs.calendarStyle = it }
             }
-            item { SwitchRow("Music now playing", Prefs.showMusic) { Prefs.showMusic = it } }
+            settingItem { SwitchRow("Music now playing", Prefs.showMusic) { Prefs.showMusic = it } }
 
         }
 
         item { SectionHeader("Notifications", openSec == "Notifications") { openSec = if (openSec == "Notifications") null else "Notifications" } }
         if (openSec == "Notifications") {
-            item { SwitchRow("Notification icons", Prefs.showNotifs) { Prefs.showNotifs = it } }
-            item {
+            settingItem { SwitchRow("Notification icons", Prefs.showNotifs) { Prefs.showNotifs = it } }
+            settingItem {
                 var iconStyle by remember { mutableIntStateOf(Prefs.iconStyle) }
                 Chips("Icon style", listOf("Mono", "Brand colour", "App icon"), iconStyle) { iconStyle = it; Prefs.iconStyle = it }
             }
-            item { SwitchRow("Always show notification text (off = tap an icon to read it)", Prefs.showPreview) { Prefs.showPreview = it } }
-            item { SwitchRow("Edge lighting on new notification", Prefs.edgeLight) { Prefs.edgeLight = it } }
-            item { SwitchRow("Flash the icon of a new notification", Prefs.flashIcon) { Prefs.flashIcon = it } }
-            item { SwitchRow("Allow replying from the AOD (a Reply button on messages that accept replies; sending needs a 1.5 s press and hold)", Prefs.allowReply) { Prefs.allowReply = it } }
-            item {
+            settingItem { SwitchRow("Always show notification text (off = tap an icon to read it)", Prefs.showPreview) { Prefs.showPreview = it } }
+            settingItem { SwitchRow("Edge lighting on new notification", Prefs.edgeLight) { Prefs.edgeLight = it } }
+            settingItem { SwitchRow("Flash the icon of a new notification", Prefs.flashIcon) { Prefs.flashIcon = it } }
+            settingItem { SwitchRow("Allow replying from the AOD (a Reply button on messages that accept replies; sending needs a 1.5 s press and hold)", Prefs.allowReply) { Prefs.allowReply = it } }
+            settingItem {
                 var qr by remember { mutableStateOf(Prefs.quickReplies) }
                 OutlinedTextField(qr, { qr = it; Prefs.quickReplies = it }, Modifier.fillMaxWidth(), label = { Text("Your quick replies (separated by commas)") }, singleLine = true)
             }
-            item {
+            settingItem {
                 var secs by remember { mutableIntStateOf(Prefs.flashSeconds) }
                 val opts = listOf(3, 5, 10, 30, 60)
                 Chips("How long the icon flashes", opts.map { "$it s" }, opts.indexOf(secs).coerceAtLeast(0)) { secs = opts[it]; Prefs.flashSeconds = secs }
             }
-            item { SwitchRow("Count badge when an app has several notifications", Prefs.showBadge) { Prefs.showBadge = it } }
-            item { OutlinedButton({ showBlocked = true }) { Text("Choose apps to hide (${Prefs.blocked.size} hidden)") } }
-            item { Text("Tip: tap an icon on the AOD, then 'Never this app' or 'Never this notification'.", style = MaterialTheme.typography.bodySmall) }
-            item {
+            settingItem { SwitchRow("Count badge when an app has several notifications", Prefs.showBadge) { Prefs.showBadge = it } }
+            settingItem { OutlinedButton({ showBlocked = true }) { Text("Choose apps to hide (${Prefs.blocked.size} hidden)") } }
+            settingItem { Text("Tip: tap an icon on the AOD, then 'Never this app' or 'Never this notification'.", style = MaterialTheme.typography.bodySmall) }
+            settingItem {
                 OutlinedButton({
                     Prefs.muted = emptySet()
                     NotifService.refreshNow()
@@ -540,8 +550,8 @@ private fun SettingsScreen() {
 
         item { SectionHeader("Behaviour", openSec == "Behaviour") { openSec = if (openSec == "Behaviour") null else "Behaviour" } }
         if (openSec == "Behaviour") {
-            item { SwitchRow("Press and hold a notification icon or its message to open the app", Prefs.longPressOpen) { Prefs.longPressOpen = it } }
-            item {
+            settingItem { SwitchRow("Press and hold a notification icon or its message to open the app", Prefs.longPressOpen) { Prefs.longPressOpen = it } }
+            settingItem {
                 var taps by remember { mutableIntStateOf(Prefs.openTaps) }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     var swipe by remember { mutableStateOf(Prefs.openSwipe) }
@@ -553,7 +563,7 @@ private fun SettingsScreen() {
                     if (!swipe) Chips("Taps to leave the AOD (clock, icons, calendar line)", listOf("2 taps", "3 taps"), taps - 2) { taps = it + 2; Prefs.openTaps = it + 2 }
                 }
             }
-            item {
+            settingItem {
                 // The AOD takes over when the phone's screen timeout ends, so this sets that timeout while the AOD is on.
                 var mins by remember { mutableIntStateOf(Prefs.idleMinutes) }
                 var allowed by remember { mutableStateOf(IdleTimeout.canWrite(ctx)) }
@@ -576,7 +586,7 @@ private fun SettingsScreen() {
                     }
                 }
             }
-            item {
+            settingItem {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     SwitchRow("At night, also set the phone's own brightness to minimum while the AOD is up (a lock-screen flash is then dim)", Prefs.nightSystem) { Prefs.nightSystem = it; if (!it) NightBrightness.restore(ctx) }
                     if (!IdleTimeout.canWrite(ctx)) {
@@ -585,16 +595,16 @@ private fun SettingsScreen() {
                     }
                 }
             }
-            item { SwitchRow("Low refresh rate while the AOD is up (saves battery; the clock only changes once a minute)", Prefs.lowRefresh) { Prefs.lowRefresh = it } }
-            item { SliderRow("Daytime AOD brightness when idle (right = full, left = dimmer; a touch brings it to full for 15 s)", Prefs.dayDim, 0.2f..1f) { Prefs.dayDim = it } }
-            item { SwitchRow("Pixel shift (burn-in protection)", Prefs.pixelShift) { Prefs.pixelShift = it } }
-            item {
+            settingItem { SwitchRow("Low refresh rate while the AOD is up (saves battery; the clock only changes once a minute)", Prefs.lowRefresh) { Prefs.lowRefresh = it } }
+            settingItem { SliderRow("Daytime AOD brightness when idle (right = full, left = dimmer; a touch brings it to full for 15 s)", Prefs.dayDim, 0.2f..1f) { Prefs.dayDim = it } }
+            settingItem { SwitchRow("Pixel shift (burn-in protection)", Prefs.pixelShift) { Prefs.pixelShift = it } }
+            settingItem {
                 var amount by remember { mutableIntStateOf(Prefs.shiftAmount) }
                 Chips("Pixel shift distance", listOf("Small", "Medium", "Large"), amount) { amount = it; Prefs.shiftAmount = it }
             }
-            item { SwitchRow("Go black when face-down or in pocket", Prefs.hideCovered) { Prefs.hideCovered = it } }
-            item { SwitchRow("Also go black when it is dark, held upright and not charging (a pocket or bag the proximity sensor missed)", Prefs.darkPocket) { Prefs.darkPocket = it } }
-            item {
+            settingItem { SwitchRow("Go black when face-down or in pocket", Prefs.hideCovered) { Prefs.hideCovered = it } }
+            settingItem { SwitchRow("Also go black when it is dark, held upright and not charging (a pocket or bag the proximity sensor missed)", Prefs.darkPocket) { Prefs.darkPocket = it } }
+            settingItem {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     SwitchRow("Pocket sleep: switch the screen fully off when the phone has been covered for about 8 seconds, and back on when uncovered (saves battery and heat in a pocket)", Prefs.pocketSleep) {
                         Prefs.pocketSleep = it
@@ -603,9 +613,9 @@ private fun SettingsScreen() {
                     Text("Needs the Lock helper. If the AOD ever misbehaves after covering the phone, switch this off.", style = MaterialTheme.typography.bodySmall)
                 }
             }
-            item { SwitchRow("Pocket guard: ignore all touches when covered, just pulled out, or rubbed by fabric or a palm", Prefs.pocketGuard) { Prefs.pocketGuard = it } }
-            item { SwitchRow("Power button turns the screen fully off (otherwise the AOD comes straight back)", Prefs.powerOff) { Prefs.powerOff = it } }
-            item {
+            settingItem { SwitchRow("Pocket guard: ignore all touches when covered, just pulled out, or rubbed by fabric or a palm", Prefs.pocketGuard) { Prefs.pocketGuard = it } }
+            settingItem { SwitchRow("Power button turns the screen fully off (otherwise the AOD comes straight back)", Prefs.powerOff) { Prefs.powerOff = it } }
+            settingItem {
                 val tapWord = if (Prefs.openSwipe) "Swipe on" else if (Prefs.openTaps == 2) "Double-tap" else "Triple-tap"
                 Text(
                     "Tap an icon (e.g. WhatsApp) to show its text. ${if (Prefs.longPressOpen) "Press and hold" else tapWord} an icon or its text to open that app (swipe the text sideways to clear it). $tapWord the clock to go to your home screen. $tapWord the calendar line to open that appointment, or swipe it away. Tap the weather once for full detail, again to open the forecast. Taps anywhere else do nothing, so the pocket is safe.",
@@ -617,7 +627,7 @@ private fun SettingsScreen() {
 
         item { SectionHeader("Diagnostics", openSec == "Diagnostics") { openSec = if (openSec == "Diagnostics") null else "Diagnostics" } }
         if (openSec == "Diagnostics") {
-            item {
+            settingItem {
                 val logText = remember(tick) { AodLog.read().lines().takeLast(30).joinToString("\n") }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
@@ -740,11 +750,45 @@ private fun DiaryColours() {
 
 @Composable
 private fun SectionHeader(t: String, open: Boolean, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(t, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-        Text(if (open) "\u25B4" else "\u25BE", color = MaterialTheme.colorScheme.primary)
+    val icon = when {
+        t.startsWith("Setup") -> "\u2705"; t.startsWith("Clock") -> "\uD83D\uDD52"; t.startsWith("Screen") -> "\u2195\uFE0F"; t.startsWith("Logo") -> "\u2728"
+        t.startsWith("Info") -> "\u2139\uFE0F"; t.startsWith("Notif") -> "\uD83D\uDD14"; t.startsWith("Behav") -> "\u2699\uFE0F"; else -> "\uD83D\uDEE0\uFE0F"
+    }
+    val shape = RoundedCornerShape(14.dp)
+    val bg = if (open) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer
+    Row(
+        Modifier.fillMaxWidth().padding(top = 10.dp).clip(shape).background(bg).clickable(onClick = onClick)
+            .border(if (open) 1.dp else 0.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f), shape)
+            .padding(horizontal = 14.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(icon, Modifier.padding(end = 12.dp))
+        Text(
+            t, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
+            color = if (open) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+        )
+        Text(if (open) "\u25B4" else "\u25BE", color = if (open) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
+
+/** One setting inside an open section: its own soft card, so it is clear where one setting ends and the next begins. */
+private fun LazyListScope.settingItem(content: @Composable () -> Unit) = item {
+    Box(
+        Modifier.fillMaxWidth().padding(start = 6.dp).clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = 14.dp, vertical = 12.dp)
+    ) { content() }
+}
+
+/** A choice chip: the chosen one is filled and ticked, the others plain, so you can always see what is selected. */
+@Composable
+private fun SelChip(selected: Boolean, onClick: () -> Unit, label: @Composable () -> Unit) = FilterChip(
+    selected, onClick, label,
+    leadingIcon = if (selected) ({ Text("\u2713", color = MaterialTheme.colorScheme.onPrimary) }) else null,
+    colors = FilterChipDefaults.filterChipColors(
+        selectedContainerColor = MaterialTheme.colorScheme.primary,
+        selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+    )
+)
 
 @Composable
 private fun Header(t: String) = Text(t, Modifier.padding(top = 16.dp), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
@@ -782,7 +826,7 @@ private fun Chips(label: String, options: List<String>, selected: Int, onSelect:
         Text(label, style = MaterialTheme.typography.bodySmall)
         // Wraps onto a second line instead of squeezing the last chip.
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            options.forEachIndexed { i, o -> FilterChip(selected == i, { onSelect(i) }, { Text(o) }) }
+            options.forEachIndexed { i, o -> SelChip(selected == i, { onSelect(i) }, { Text(o) }) }
         }
     }
 }

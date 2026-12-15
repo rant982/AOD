@@ -577,15 +577,46 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                 }
             }
 
+            // The next alarm, if one is set ("07:30", "Tomorrow 07:30", "Wed 07:30").
+            val alarmText: String? = run {
+                val alarmAt = if (Prefs.showAlarm) remember(now) { NextAlarm.read(ctx) } else null
+                if (alarmAt != null && alarmAt > now) {
+                    val tf = SimpleDateFormat(if (Prefs.use24h) "HH:mm" else "h:mm a", Locale.getDefault())
+                    val dayStart = java.util.Calendar.getInstance().apply { timeInMillis = now; set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0) }.timeInMillis
+                    val days = ((alarmAt - dayStart) / 86_400_000L).toInt()
+                    val prefix = when { days <= 0 -> ""; days == 1 -> "Tomorrow "; else -> SimpleDateFormat("EEE ", Locale.getDefault()).format(Date(alarmAt)) }
+                    "\u23F0 $prefix${tf.format(Date(alarmAt))}"
+                } else null
+            }
+            val modern = Prefs.layoutStyle == 1
+            // Modern look: a faint rounded outline round the appointment and the music.
+            val cardMod = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(accent.copy(alpha = 0.06f), RoundedCornerShape(16.dp))
+                .border(1.dp, accent.copy(alpha = 0.22f), RoundedCornerShape(16.dp)).padding(horizontal = 10.dp, vertical = 4.dp)
             // Reading a long message: the weather, battery, calendar and music lines step aside so everything still fits on screen.
             val reading = showFull != null && showFull == expanded
             val replyingNow = replying != null && replying == expanded
             // Blocks are drawn in the order chosen in Settings.
-            if (Holiday.active(now) && expanded == null && !reading && !replyingNow) Line(Holiday.greeting(now), infoC, 15, Modifier.padding(top = 18.dp))
-            order.forEachIndexed { idx, key ->
-                if (reading && key in setOf("BATTERY", "WEATHER", "CALENDAR", "MUSIC")) return@forEachIndexed
+            if (!modern && Holiday.active(now) && expanded == null && !reading && !replyingNow) Line(Holiday.greeting(now), infoC, 15, Modifier.padding(top = 18.dp))
+            val sequence = if (modern) listOf("INFO", "FILL", "LOGO", "GREET", "CLOCK", "FILL", "CALENDAR", "MUSIC", "NOTIFS") else order
+            sequence.forEachIndexed { idx, key ->
+                if (reading && key in setOf("BATTERY", "WEATHER", "CALENDAR", "MUSIC", "INFO")) return@forEachIndexed
                 if (replyingNow && key != "NOTIFS") return@forEachIndexed // typing a reply: only the message and the reply box
                 when (key) {
+                    // Modern: with nothing open, the gaps stretch so the info row sits at the top and the cards and icons at the bottom.
+                    "FILL" -> if (expanded == null) androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                    "GREET" -> if (Holiday.active(now) && expanded == null) Line(Holiday.greeting(now), infoC, 15, Modifier.padding(top = 6.dp))
+                    // Modern: date, battery, alarm and weather in one small row.
+                    "INFO" -> FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.fillMaxWidth()) {
+                        val dim2 = infoC.copy(alpha = 0.85f)
+                        if (Prefs.showDate) Text(SimpleDateFormat(DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEdMMM"), Locale.getDefault()).format(Date(now)), color = dim2, fontSize = 14.sp)
+                        batteryText?.let { Text(it, color = dim2, fontSize = 14.sp, modifier = Modifier.onTapOnly { batteryExpanded = !batteryExpanded }) }
+                        alarmText?.let { Text(it, color = dim2, fontSize = 14.sp) }
+                        weatherText?.let { w ->
+                            val first = w.lines().firstOrNull { "\u00B0" in it } ?: w.lines().first()
+                            Text(first, color = dim2, fontSize = 14.sp, modifier = Modifier.onTapOnly { activity?.let { act -> openWeather(act) } })
+                        }
+                    }
+
                     "LOGO" -> Logo(accent)
 
                     "CLOCK" -> {
@@ -660,15 +691,7 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                         batteryText?.let {
                             Line(it, infoC, 16, Modifier.onTapOnly { batteryExpanded = !batteryExpanded }.padding(vertical = 4.dp))
                         }
-                        // The next alarm, if one is set.
-                        val alarmAt = if (Prefs.showAlarm) remember(now) { NextAlarm.read(ctx) } else null
-                        if (alarmAt != null && alarmAt > now) {
-                            val tf = SimpleDateFormat(if (Prefs.use24h) "HH:mm" else "h:mm a", Locale.getDefault())
-                            val dayStart = java.util.Calendar.getInstance().apply { timeInMillis = now; set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0) }.timeInMillis
-                            val days = ((alarmAt - dayStart) / 86_400_000L).toInt()
-                            val prefix = when { days <= 0 -> ""; days == 1 -> "Tomorrow "; else -> SimpleDateFormat("EEE ", Locale.getDefault()).format(Date(alarmAt)) }
-                            Line("\u23F0 $prefix${tf.format(Date(alarmAt))}", infoC, 16, Modifier.padding(vertical = 4.dp))
-                        }
+                        alarmText?.let { Line(it, infoC, 16, Modifier.padding(vertical = 4.dp)) }
                     }
 
                     "WEATHER" -> weatherText?.let { w ->
@@ -690,7 +713,7 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                     }
 
                     // Swipe the next appointment away, or triple-tap it to open it in the calendar.
-                    "CALENDAR" -> if (Prefs.showCalendar) Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    "CALENDAR" -> if (Prefs.showCalendar) Column(if (modern && event != null) cardMod else Modifier, horizontalAlignment = Alignment.CenterHorizontally) {
                     event?.let { ev ->
                         // Collapsed: whose diary, the start time and the title. Tap once to add the end time.
                         val timeFmt = SimpleDateFormat(if (Prefs.use24h) "HH:mm" else "h:mm a", Locale.getDefault())
@@ -840,7 +863,7 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                                 hiddenTrack = it.title + "|" + it.artist
                                 mediaControls = false
                                 undo = UndoInfo("Cleared: ${it.title.take(30)}") { hiddenTrack = "" }
-                            }.onTapOnly { mediaControls = !mediaControls }.padding(vertical = 4.dp)
+                            }.onTapOnly { mediaControls = !mediaControls }.then(if (modern) cardMod else Modifier).padding(vertical = 4.dp)
                         )
                         // Back 15 s, pause or play, stop, forward 15 s. Only after you've tapped the title, and (like every touch)
                         // never while the pocket guard says the phone is covered.
