@@ -65,31 +65,44 @@ object NextAlarm {
         val now = System.currentTimeMillis()
         estimated = false
         if (Prefs.alarmFix < 2) { Prefs.lastRealAlarm = 0L; cached = 0L; Prefs.alarmPkg = ""; Prefs.alarmFix = 2 } // an earlier version could remember a system alarm
-        val fromApp = AlarmApp.next(now)
-        AodLog.limited("nextalarm", 15 * 60_000L, "next alarm clock: " + (info?.let { "${fmt(it.triggerTime)} owner=${it.showIntent?.creatorPackage} bogus=${isBogus(it)}" } ?: "none") +
-            " | alarm app list: ${fromApp?.let { fmt(it) } ?: "none"} | from notification: ${if (fromNotif > now) fmt(fromNotif) else "none"} | last real: ${if (Prefs.lastRealAlarm > 0) fmt(Prefs.lastRealAlarm) else "none"}")
         if (info != null && !isBogus(info)) {
             cached = info.triggerTime
             if (Prefs.lastRealAlarm != cached) Prefs.lastRealAlarm = cached
             if (now - Prefs.lastRealAt > 10 * 60_000L) Prefs.lastRealAt = now
             info.showIntent?.creatorPackage?.let { if (it != "android" && Prefs.alarmPkg != it) Prefs.alarmPkg = it }
             AlarmApp.reconcile(info.triggerTime, now)
+            AodLog.limited("nextalarm", 15 * 60_000L, "next alarm clock: ${fmt(info.triggerTime)} owner=${info.showIntent?.creatorPackage} (real) | alarm app list: ${AlarmApp.next(now)?.let { fmt(it) } ?: "none"}")
             val s = "The phone reports an alarm for ${fmt(info.triggerTime)} from ${info.showIntent?.creatorPackage ?: "an unknown app"}"
             if (status != s) status = s
             return info.triggerTime
         }
-        if (info == null) { if (status != "The phone says no alarm is set") status = "The phone says no alarm is set"; return null }
-        // A system alarm is first in the phone's queue and hides the real one.
-        val remembered = Prefs.lastRealAlarm.takeIf { it > now }
-        val pick = when {
-            fromApp != null && remembered != null -> if (Prefs.alarmRowsAt >= Prefs.lastRealAt) fromApp else remembered
-            fromApp != null -> fromApp
-            remembered != null -> remembered
-            fromNotif > now -> fromNotif
-            else -> null
+        if (info == null) {
+            if (Prefs.lastRealAlarm != 0L) Prefs.lastRealAlarm = 0L
+            if (status != "The phone says no alarm is set") status = "The phone says no alarm is set"
+            return null
         }
+        // A system alarm is first in the phone's queue. The phone always reports the EARLIEST alarm clock, so no real alarm can
+        // be due before this one: anything remembered or read that claims to ring earlier has been cancelled since.
+        val floor = info.triggerTime - 60_000L
+        if (Prefs.lastRealAlarm > now && Prefs.lastRealAlarm < floor) {
+            AodLog.add("alarm ${fmt(Prefs.lastRealAlarm)} is no longer set (the phone's next alarm is now its own ${fmt(info.triggerTime)} one): cleared")
+            Prefs.lastRealAlarm = 0L
+        }
+        AlarmApp.reconcile(info.triggerTime, now)
+        val fromApp = AlarmApp.next(now)
+        val remembered = Prefs.lastRealAlarm.takeIf { it > now } // only possible when it is hidden behind the system alarm
+        val notif = fromNotif.takeIf { it > now && it >= floor }
+        // The alarm app's list, once read, is the newest word whenever it was read after the phone last named a real alarm.
+        val appIsNewer = Prefs.alarmRowsAt > 0L && Prefs.alarmRowsAt >= Prefs.lastRealAt
+        val pick = when {
+            appIsNewer -> fromApp ?: notif
+            remembered != null -> remembered
+            else -> fromApp ?: notif
+        }
+        AodLog.limited("nextalarm", 15 * 60_000L, "next alarm clock: ${fmt(info.triggerTime)} owner=${info.showIntent?.creatorPackage} (system) | alarm app list: ${fromApp?.let { fmt(it) } ?: "none"}" +
+            " | notification: ${notif?.let { fmt(it) } ?: "none"} | remembered: ${remembered?.let { fmt(it) } ?: "none"} | showing: ${pick?.let { fmt(it) } ?: "nothing"}")
         val s = "The phone only reports its own ${fmt(info.triggerTime)} system alarm" + when {
-            pick == null -> ", and no alarm has been read from the alarm app"
+            pick == null -> "; no later alarm is known, so none is shown"
             pick == fromApp -> "; showing ${fmt(pick ?: 0L)} from the alarm app's list"
             pick == remembered -> "; showing ${fmt(pick ?: 0L)}, the real alarm the phone reported earlier"
             else -> "; showing ${fmt(pick ?: 0L)} from the alarm app's notification"
@@ -142,9 +155,17 @@ object AlarmApp {
             rawMiss = AlarmAppParse.dump(root)
             val m = "$hm: ${res.note}"
             if (miss != m) miss = m
+            // The alarm list's own screen, with no alarms on it: they have all been deleted.
+            val sig = Prefs.alarmListSig.split('\n')
+            if (rows().isNotEmpty() && !res.note.startsWith("not the alarm list") && AlarmAppParse.looksLikeList(root, sig.getOrElse(0) { "" }, sig.getOrElse(1) { "" })) {
+                store(emptyList())
+                Prefs.alarmRowsAt = now
+                AodLog.add("alarm app ($pkg): its alarm list is empty now")
+            }
             return
         }
         raw = AlarmAppParse.dump(root)
+        (res.listId + "\n" + res.tab).let { if (it.length > 1 && Prefs.alarmListSig != it) Prefs.alarmListSig = it }
         if (miss.isNotEmpty()) miss = ""
         val merged = AlarmAppParse.merge(rows(), res.rows, res.partial)
         if (merged != rows()) {
@@ -170,6 +191,7 @@ object AlarmApp {
         return when {
             LockHelperService.instance == null -> "To read your alarms from $name, switch on \"My AOD Lock Helper\" in the phone's Accessibility settings."
             !LockHelperService.canRead -> "One-off step: in the phone's Accessibility settings switch \"My AOD Lock Helper\" off and on again, so it is allowed to read $name."
+            r.isEmpty() && Prefs.alarmRowsAt > 0L -> "Read from $name (${java.text.SimpleDateFormat("EEE HH:mm", java.util.Locale.getDefault()).format(java.util.Date(Prefs.alarmRowsAt))}): no alarms in its list."
             r.isEmpty() -> "Open $name once, on its list of alarms. My AOD reads your alarms from there, and again each time you change them." + (if (miss.isNotEmpty()) "\nLast look, $miss." else "")
             else -> "Read from $name (${java.text.SimpleDateFormat("EEE HH:mm", java.util.Locale.getDefault()).format(java.util.Date(Prefs.alarmRowsAt))}): " + r.joinToString("; ") { AlarmAppParse.describe(it) } +
                 ". Next from that list: " + (next(System.currentTimeMillis())?.let { java.text.SimpleDateFormat("EEE HH:mm", java.util.Locale.getDefault()).format(java.util.Date(it)) } ?: "none") + "."

@@ -122,6 +122,7 @@ object Prefs {
     var lastRealAt by L("lastRealAt", 0L) // when the phone last reported that real alarm
     var alarmRows by S("alarmRows", "") // the alarm app's own list of alarms, as read off its screen
     var alarmRowsAt by L("alarmRowsAt", 0L)
+    var alarmListSig by S("alarmListSig", "") // what the alarm app's list screen looks like: list id, newline, selected tab label
     var showMilliamps by B("showMilliamps", true)
     var showWeather by B("showWeather", true)
     var fahrenheit by B("fahrenheit", false)

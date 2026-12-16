@@ -31,7 +31,8 @@ data class AppAlarm(val h: Int, val m: Int, val on: Boolean, val days: Int, val 
 }
 
 object AlarmAppParse {
-    class Result(val rows: List<AppAlarm>, val partial: Boolean, val note: String)
+    /** listId / tab: what the alarm list's screen looks like (the list's id, the selected tab's label), to recognise it later when it is empty. */
+    class Result(val rows: List<AppAlarm>, val partial: Boolean, val note: String, val listId: String = "", val tab: String = "")
 
     // 07:45, 7:45 AM, 7:45pm. Not 07:45:30 (a ticking clock) and not part of a longer number.
     private val timeRx = Regex("""(?<![\d:.])(\d{1,2}):(\d{2})(?![\d:])(?:\s*([AaPp])\.?\s?[Mm]\b\.?)?""")
@@ -150,6 +151,20 @@ object AlarmAppParse {
         return dayIndex[t.lowercase()]
     }
 
+    private fun tabLabel(n: ScreenNode): String? {
+        if (!n.selected) return null
+        val sub = subtree(n)
+        if (sub.size > 6) return null
+        return sub.flatMap { strings(it) }.distinct().joinToString(" ").lowercase().trim().takeIf { it.isNotEmpty() }
+    }
+
+    /** Whether this screen is the alarm list seen before (same selected tab, or the same list on screen): used to notice that the list is now empty. */
+    fun looksLikeList(root: ScreenNode, listId: String, tab: String): Boolean {
+        val all = subtree(root)
+        if (tab.isNotBlank()) return all.any { tabLabel(it) == tab }
+        return listId.isNotBlank() && all.any { it.id == listId }
+    }
+
     /** Reads the alarm list off a screen. Rows are only returned for things that really look like alarms (a time next to an on/off switch). */
     fun parse(root: ScreenNode, now: Long): Result {
         val all = subtree(root)
@@ -228,7 +243,9 @@ object AlarmAppParse {
         val loose = all.filter { it !in rowNodes }.flatMap { strings(it) }.mapNotNull { countdownOf(it) }.filter { it.second <= 100_000L }
         for (cd in loose) for (d in drafts) if (d.on) matchCountdown(now, d.h, d.m, cd)?.let { d.firstAt = it }
         val rows = drafts.map { AppAlarm(it.h, it.m, it.on, it.days, it.firstAt, it.label) }.distinctBy { it.key }
-        return Result(rows, partial, if (rows.isEmpty()) "no alarms recognised" else "")
+        val listId = use.firstNotNullOfOrNull { listOf(it.first)?.id?.takeIf { id -> id.isNotEmpty() } } ?: ""
+        val tab = all.firstNotNullOfOrNull { n -> tabLabel(n)?.takeIf { it.contains("alarm") } } ?: ""
+        return Result(rows, partial, if (rows.isEmpty()) "no alarms recognised" else "", listId, tab)
     }
 
     /** When this alarm next rings after [now], or null if it is off, has passed, or its days could not be read. */
