@@ -502,17 +502,24 @@ private fun SettingsScreen() {
             settingItem {
                 Column {
                     SwitchRow("Next alarm (shown in the appointment card, only when one is set)", Prefs.showAlarm) { Prefs.showAlarm = it }
-                    // Some phones (vivo) register a fake alarm at midnight that hides the real one; reading the alarm list sees through it.
-                    Text(
-                        when {
-                            NextAlarm.dumpGranted(ctx) && NextAlarm.usageGranted(ctx) -> "\u2713 Can see through the phone's fake midnight alarm."
-                            !NextAlarm.dumpGranted(ctx) -> "If the alarm is wrong or missing, on a computer run (once):\nadb shell pm grant com.aod.personal android.permission.DUMP\nadb shell pm grant com.aod.personal android.permission.PACKAGE_USAGE_STATS"
-                            else -> "One more step, on a computer (once):\nadb shell pm grant com.aod.personal android.permission.PACKAGE_USAGE_STATS"
-                        },
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text("Last look: ${NextAlarm.status}", style = MaterialTheme.typography.bodySmall)
-                    OutlinedButton({ NextAlarm.refreshFromDump(ctx, true) }) { Text("Look for my alarm now") }
+                    // Some phones (vivo) put system alarms in front of the real one, so the alarm is read from the alarm app's own list.
+                    Text(AlarmApp.summary(ctx), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Phone: ${NextAlarm.status}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton({
+                            try {
+                                val pm = ctx.packageManager
+                                val i = AlarmApp.packages().firstNotNullOfOrNull { pm.getLaunchIntentForPackage(it) } ?: android.content.Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS)
+                                ctx.startActivity(i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                            } catch (e: Exception) { }
+                        }) { Text("Open alarm app") }
+                        OutlinedButton({
+                            try {
+                                (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                                    .setPrimaryClip(android.content.ClipData.newPlainText("My AOD alarm reading", AlarmApp.report(ctx)))
+                            } catch (e: Exception) { }
+                        }) { Text("Copy what was read") }
+                    }
                 }
             }
             settingItem { SwitchRow("Battery current in mA (+ charging, - on battery)", Prefs.showMilliamps) { Prefs.showMilliamps = it } }

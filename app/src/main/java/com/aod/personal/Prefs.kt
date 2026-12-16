@@ -119,6 +119,9 @@ object Prefs {
     var lastRealAlarm by L("lastRealAlarm", 0L)
     var alarmFix by I("alarmFix", 0)
     var alarmPkg by S("alarmPkg", "") // the app that owns the real alarm (learned when the phone reports it)
+    var lastRealAt by L("lastRealAt", 0L) // when the phone last reported that real alarm
+    var alarmRows by S("alarmRows", "") // the alarm app's own list of alarms, as read off its screen
+    var alarmRowsAt by L("alarmRowsAt", 0L)
     var showMilliamps by B("showMilliamps", true)
     var showWeather by B("showWeather", true)
     var fahrenheit by B("fahrenheit", false)

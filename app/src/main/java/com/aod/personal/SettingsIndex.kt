@@ -26,7 +26,7 @@ val SETTINGS_INDEX: List<SettingHit> = listOf(
     SettingHit("Logo text", "Logo", null, null),
     SettingHit("Date", "Info lines", { if (Prefs.showDate) "On" else "Off" }, { v -> Prefs.showDate = v }),
     SettingHit("Battery", "Info lines", { if (Prefs.showBattery) "On" else "Off" }, { v -> Prefs.showBattery = v }),
-    SettingHit("Next alarm (shown with the battery, only when one is set)", "Info lines", { if (Prefs.showAlarm) "On" else "Off" }, { v -> Prefs.showAlarm = v }),
+    SettingHit("Next alarm (shown in the appointment card, only when one is set)", "Info lines", { if (Prefs.showAlarm) "On" else "Off" }, { v -> Prefs.showAlarm = v }),
     SettingHit("Battery current in mA (+ charging, - on battery)", "Info lines", { if (Prefs.showMilliamps) "On" else "Off" }, { v -> Prefs.showMilliamps = v }),
     SettingHit("Weather", "Info lines", { if (Prefs.showWeather) "On" else "Off" }, { v -> Prefs.showWeather = v }),
     SettingHit("Use °F", "Info lines", { if (Prefs.fahrenheit) "On" else "Off" }, { v -> Prefs.fahrenheit = v }),
