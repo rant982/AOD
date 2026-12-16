@@ -94,18 +94,18 @@ object NextAlarm {
         val notif = fromNotif.takeIf { it > now && it >= floor }
         // The alarm app's list, once read, is the newest word whenever it was read after the phone last named a real alarm.
         val appIsNewer = Prefs.alarmRowsAt > 0L && Prefs.alarmRowsAt >= Prefs.lastRealAt
+        // (The alarm app's notifications are logged but not used: any time mentioned in one would pass for an alarm.)
         val pick = when {
-            appIsNewer -> fromApp ?: notif
+            appIsNewer -> fromApp
             remembered != null -> remembered
-            else -> fromApp ?: notif
+            else -> fromApp
         }
         AodLog.limited("nextalarm", 15 * 60_000L, "next alarm clock: ${fmt(info.triggerTime)} owner=${info.showIntent?.creatorPackage} (system) | alarm app list: ${fromApp?.let { fmt(it) } ?: "none"}" +
             " | notification: ${notif?.let { fmt(it) } ?: "none"} | remembered: ${remembered?.let { fmt(it) } ?: "none"} | showing: ${pick?.let { fmt(it) } ?: "nothing"}")
         val s = "The phone only reports its own ${fmt(info.triggerTime)} system alarm" + when {
             pick == null -> "; no later alarm is known, so none is shown"
             pick == fromApp -> "; showing ${fmt(pick ?: 0L)} from the alarm app's list"
-            pick == remembered -> "; showing ${fmt(pick ?: 0L)}, the real alarm the phone reported earlier"
-            else -> "; showing ${fmt(pick ?: 0L)} from the alarm app's notification"
+            else -> "; showing ${fmt(pick ?: 0L)}, the real alarm the phone reported earlier"
         }
         if (status != s) status = s
         return pick
