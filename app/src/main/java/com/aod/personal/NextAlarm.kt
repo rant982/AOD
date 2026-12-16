@@ -35,9 +35,12 @@ object NextAlarm {
      */
     fun refreshFromDump(ctx: Context, force: Boolean = false) {
         val now = System.currentTimeMillis()
-        if (dumping || (!force && now - dumpAt < 5 * 60_000L)) return
+        // A look that hangs (some phones never answer) must not block the next one.
+        if (dumping && now - dumpAt < 25_000L) return
+        if (!force && now - dumpAt < 5 * 60_000L) return
         dumping = true
         dumpAt = now
+        status = "Looking\u2026"
         Thread {
             try {
                 if (!dumpGranted(ctx)) { status = "Permission missing (DUMP)"; AodLog.limited("alarmdump", 3_600_000L, "alarm list: not allowed (run: adb shell pm grant com.aod.personal android.permission.DUMP)"); fromDump = 0L; return@Thread }
@@ -73,8 +76,10 @@ object NextAlarm {
                         val pipe = android.os.ParcelFileDescriptor.createPipe()
                         val reader = Thread { try { android.os.ParcelFileDescriptor.AutoCloseInputStream(pipe[0]).bufferedReader().useLines { scan(it) } } catch (e: Exception) { } }
                         reader.start()
-                        try { binder.dump(pipe[1].fileDescriptor, arrayOf<String>()) } finally { pipe[1].close() }
-                        reader.join(10_000)
+                        val caller = Thread { try { binder.dump(pipe[1].fileDescriptor, arrayOf<String>()) } catch (e: Exception) { } finally { try { pipe[1].close() } catch (e: Exception) { } } }
+                        caller.start()
+                        caller.join(8_000)
+                        reader.join(2_000)
                     } catch (e: Exception) { exit += " | direct failed: ${e.javaClass.simpleName} ${e.message}" }
                 }
                 var probe = ""
@@ -82,7 +87,9 @@ object NextAlarm {
                     // Does this phone let the app dump anything at all? (tells "alarm list blocked" from "dumps blocked")
                     probe = try {
                         val q = ProcessBuilder("dumpsys", "battery").redirectErrorStream(true).start()
+                        val kq = Thread { try { Thread.sleep(6_000); q.destroy() } catch (e: InterruptedException) {} }.also { it.start() }
                         val n = q.inputStream.bufferedReader().useLines { it.count() }
+                        kq.interrupt()
                         "; test dump of the battery service gave $n lines"
                     } catch (e: Exception) { "; test dump failed: ${e.message}" }
                 }
@@ -151,6 +158,7 @@ object NextAlarm {
         // The phone's first alarm is the fake midnight one: read the alarm list for the real one.
         refreshFromDump(ctx)
         if (fromDump > now) return fromDump
+        if (fromNotif > now) return fromNotif
         // The alarm list can't be read: use the real alarm the phone showed once the fake one was out of the way. That is a
         // time the phone really reported (not a guess); it only goes stale if you change that alarm afterwards.
         if (Prefs.lastRealAlarm > now) return Prefs.lastRealAlarm
