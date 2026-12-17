@@ -211,6 +211,15 @@ class AodService : Service() {
         }
     }
 
+    /** A charger was connected or taken away: the AOD confirms a connection boldly for a few seconds. */
+    private val powerReceiver = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            val on = i.action == Intent.ACTION_POWER_CONNECTED
+            AodState.chargeAt.longValue = if (on) System.currentTimeMillis() else 0L
+            AodLog.add(if (on) "charger connected" else "charger disconnected")
+        }
+    }
+
     private val unlockReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
             AodLog.add("USER_PRESENT (phone unlocked)")
@@ -258,6 +267,10 @@ class AodService : Service() {
             addAction(Intent.ACTION_SCREEN_ON)
         })
         registerReceiver(unlockReceiver, IntentFilter(Intent.ACTION_USER_PRESENT))
+        registerReceiver(powerReceiver, IntentFilter().apply {
+            addAction(Intent.ACTION_POWER_CONNECTED)
+            addAction(Intent.ACTION_POWER_DISCONNECTED)
+        })
         NextAlarm.watch(this)
         // The app was restarted while the screen was switched off for pocket sleep: keep watching for it to be uncovered.
         if (Prefs.pocketSleepAt > 0) {
@@ -353,6 +366,7 @@ class AodService : Service() {
         NightBrightness.restore(this)
         unregisterReceiver(screenReceiver)
         unregisterReceiver(unlockReceiver)
+        try { unregisterReceiver(powerReceiver) } catch (e: Exception) { }
         handler.removeCallbacksAndMessages(null)
         super.onDestroy()
     }

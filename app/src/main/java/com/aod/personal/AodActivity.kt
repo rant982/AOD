@@ -34,6 +34,10 @@ object AodState {
     val brightTouch = androidx.compose.runtime.mutableStateOf(false)
     /** Bright surroundings (daylight, a lit room): the night dimming steps aside so the AOD can still be seen. */
     val ambientBright = androidx.compose.runtime.mutableStateOf(false)
+    /** When a charger (cable or wireless pad) was last connected; 0 once it is disconnected again. Drives the big "Charging" confirmation. */
+    val chargeAt = androidx.compose.runtime.mutableLongStateOf(0L)
+    /** The connection (its [chargeAt]) that has already had its confirmation shown. */
+    @Volatile var chargeFlashed = 0L
     /** Phone on its side: 0 = upright, 1 = turned so content rotates clockwise, -1 = anticlockwise. */
     val landscape = androidx.compose.runtime.mutableIntStateOf(0)
 

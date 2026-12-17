@@ -89,6 +89,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.zIndex
 import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
@@ -491,6 +492,22 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
         }
         // On its side: the whole screen is the time, like a bedside clock (turned so it reads the right way up).
         val side = AodState.landscape.intValue
+        // A charger has just been connected: say so boldly for a few seconds (the small battery line is easy to miss at night).
+        val chargeAt = AodState.chargeAt.longValue
+        var chargeFlash by remember { mutableStateOf(false) }
+        LaunchedEffect(chargeAt, covered) {
+            // Once per connection: straight away if the AOD is up, or when it next appears if the phone lit its own screen first.
+            if (chargeAt > 0L && !covered && AodState.chargeFlashed != chargeAt && System.currentTimeMillis() - chargeAt < 90_000L) {
+                AodState.chargeFlashed = chargeAt
+                chargeFlash = true
+                delay(6_000L)
+            }
+            chargeFlash = false
+        }
+        if (chargeFlash && !covered) {
+            val wireless = remember(battery, chargeAt) { batteryInfo(ctx).wireless }
+            ChargeFlash(battery.first, wireless, side, Modifier.fillMaxSize().zIndex(5f))
+        }
         if (!covered && side != 0) {
             val hC = colorOr(Prefs.clockColor, accent)
             val mC = when {
@@ -1524,6 +1541,32 @@ fun isNightNow(c: Context): Boolean = isDndOn(c) && inNightHours(c)
 fun isDndOn(c: Context): Boolean {
     val f = c.getSystemService(NotificationManager::class.java).currentInterruptionFilter
     return f != NotificationManager.INTERRUPTION_FILTER_ALL && f != NotificationManager.INTERRUPTION_FILTER_UNKNOWN
+}
+
+/**
+ * Shown for a few seconds when a charger connects: large and at full strength (the night dimming does not apply to it), with a
+ * pulsing green outline, so it is obvious in the dark that the phone is sitting properly on the charger.
+ */
+@Composable
+private fun ChargeFlash(level: Int, wireless: Boolean, side: Int, modifier: Modifier = Modifier) {
+    val green = Color(0xFF4CD97B)
+    val pulse = remember { Animatable(0.3f) }
+    LaunchedEffect(Unit) { while (true) { pulse.animateTo(1f, tween(550)); pulse.animateTo(0.3f, tween(550)) } }
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Column(
+            Modifier
+                .graphicsLayer { rotationZ = if (side > 0) 90f else if (side < 0) -90f else 0f }
+                .clip(RoundedCornerShape(28.dp))
+                .background(Color.Black, RoundedCornerShape(28.dp))
+                .border(3.dp, green.copy(alpha = pulse.value), RoundedCornerShape(28.dp))
+                .padding(horizontal = 40.dp, vertical = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text("\u26A1", fontSize = 54.sp, modifier = Modifier.graphicsLayer { alpha = 0.55f + 0.45f * pulse.value })
+            Text(if (wireless) "Wireless charging" else "Charging", color = green, fontSize = 30.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
+            if (level >= 0) Text("$level%", color = Color.White, fontSize = 46.sp, fontWeight = FontWeight.Light, maxLines = 1)
+        }
+    }
 }
 
 class BatInfo(val wireless: Boolean, val full: Boolean, val ma: Int?)
