@@ -69,7 +69,8 @@ object Prefs {
 
     var enabled by B("enabled", false)
     /** The Christmas and Hanukkah theme: snow, lights and a greeting, through December. */
-    var holiday by B("holiday", true)
+    var holiday by B("holiday", false)
+    var holidayOff by I("holidayOff", 0) // 1 once the festive theme has been switched off on this phone (build 189)
 
     /** Setup steps the app cannot detect, which the user has confirmed doing ("autostart", "bgpower", "recentslock"). */
     var confirmedSteps: Set<String>

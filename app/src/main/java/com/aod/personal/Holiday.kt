@@ -18,6 +18,8 @@ import kotlin.math.sin
 /** The festive theme: Christmas time and Hanukkah. Switch off in Settings. */
 object Holiday {
     fun active(now: Long): Boolean {
+        // Switched off for everyone once (it can still be turned back on in Settings).
+        if (Prefs.holidayOff < 1) { Prefs.holidayOff = 1; if (Prefs.holiday) Prefs.holiday = false }
         if (!Prefs.holiday) return false
         val c = Calendar.getInstance().apply { timeInMillis = now }
         // Christmas time only (18 December to New Year's Day), and on each day of Hanukkah. Back by itself every year.
