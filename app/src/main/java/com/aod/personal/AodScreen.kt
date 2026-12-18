@@ -403,20 +403,29 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
         Modifier
             .fillMaxSize()
             .background(Color.Black)
-            // With a notification open, one tap on any empty part of the screen closes it and puts everything back as normal.
+            // With anything open (a notification, the weather or battery detail, the calendar list, the diary picker, the music
+            // or reader buttons), one tap on any empty part of the screen closes it and puts everything back as normal.
             // (Taps on a button, icon or the clock are taken by them first. A reply being typed is never thrown away this way.)
             .then(
-                if (expanded != null) Modifier.pointerInput(expanded, replying) {
-                    detectTapGestures(onTap = {
-                        if (replying == null || replyText.isBlank()) {
-                            expanded = null
-                            showFull = null
-                            replying = null
-                            replyText = ""
-                            muting = null
-                        }
-                    })
-                } else Modifier
+                if (expanded != null || weatherExpanded || calExpanded || diaryOpen || batteryExpanded || mediaControls || readerControls)
+                    Modifier.pointerInput(expanded, replying, weatherExpanded, calExpanded, diaryOpen, batteryExpanded, mediaControls, readerControls) {
+                        detectTapGestures(onTap = {
+                            if (replying == null || replyText.isBlank()) {
+                                expanded = null
+                                showFull = null
+                                replying = null
+                                replyText = ""
+                                muting = null
+                            }
+                            weatherExpanded = false
+                            calExpanded = false
+                            diaryOpen = false
+                            batteryExpanded = false
+                            mediaControls = false
+                            readerControls = false
+                        })
+                    }
+                else Modifier
             )
             // Swipe anywhere (an opt-in): one long, mostly vertical, single-finger swipe up, only while no alert is open
             // (an open alert scrolls instead). Watches the touches without taking them, so taps elsewhere still work.
@@ -506,7 +515,8 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
         }
         if (chargeFlash && !covered) {
             val wireless = remember(battery, chargeAt) { batteryInfo(ctx).wireless }
-            ChargeFlash(battery.first, wireless, side, Modifier.fillMaxSize().zIndex(5f))
+            // A tap anywhere while it shows puts it away at once.
+            ChargeFlash(battery.first, wireless, side, Modifier.fillMaxSize().zIndex(5f).onTapOnly { chargeFlash = false })
         }
         if (!covered && side != 0) {
             val hC = colorOr(Prefs.clockColor, accent)
