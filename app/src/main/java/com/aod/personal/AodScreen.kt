@@ -201,7 +201,7 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
     var muting by remember { mutableStateOf<String?>(null) } // key of the notification whose "mute for how long" choices are showing
     LaunchedEffect(weatherExpanded) {
         if (weatherExpanded) {
-            delay(15_000)
+            delay(10_000) // the full weather tucks itself away again after 10 seconds
             weatherExpanded = false
         }
     }
