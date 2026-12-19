@@ -45,6 +45,7 @@ val SETTINGS_INDEX: List<SettingHit> = listOf(
     SettingHit("Your quick replies (separated by commas)", "Notifications", null, null),
     SettingHit("How long the icon flashes", "Notifications", null, null),
     SettingHit("Count badge when an app has several notifications", "Notifications", { if (Prefs.showBadge) "On" else "Off" }, { v -> Prefs.showBadge = v }),
+    SettingHit("Go straight into the phone when face or fingerprint unlocks it", "Behaviour", { if (Prefs.unlockThrough) "On" else "Off" }, { v -> Prefs.unlockThrough = v }),
     SettingHit("Press and hold a notification icon or its message to open the app", "Behaviour", { if (Prefs.longPressOpen) "On" else "Off" }, { v -> Prefs.longPressOpen = v }),
     SettingHit("Leave the AOD with one swipe in any direction on the clock or an icon, or up or down on the calendar line (instead of tapping)", "Behaviour", { if (Prefs.openSwipe) "On" else "Off" }, { v -> Prefs.openSwipe = v }),
     SettingHit("Swipe in any direction anywhere on the screen (not just on the clock or icons). Easier, but a bump in a pocket is more likely to count", "Behaviour", { if (Prefs.swipeAnywhere) "On" else "Off" }, { v -> Prefs.swipeAnywhere = v }),

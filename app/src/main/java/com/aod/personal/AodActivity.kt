@@ -202,6 +202,27 @@ class AodActivity : ComponentActivity(), SensorEventListener {
 
     private var notedUnlocked = false
     private var notedGone = false
+    /** The phone has been seen locked while this AOD showed (so an unlock now is a fresh face or fingerprint unlock, not Smart Lock). */
+    private var sawLocked = false
+
+    /** With "Go straight into the phone" on, the unlock is looked for every half second rather than every 2. */
+    private val unlockWatch = object : Runnable {
+        override fun run() {
+            if (isFinishing || isDestroyed) return
+            if (Prefs.unlockThrough) ensureLocked()
+            handler.postDelayed(this, 500)
+        }
+    }
+
+    /** Face or fingerprint has unlocked the phone underneath: close the AOD and let the lock screen go, so you land in the phone. */
+    private fun goStraightIn() {
+        AodState.log("Phone unlocked by face or fingerprint under the AOD; going straight in (setting on).")
+        AodState.suppressRelaunchUntil = System.currentTimeMillis() + 30_000
+        try {
+            if (km.isKeyguardLocked) km.requestDismissKeyguard(this, null) // unlocked already, so this asks for nothing
+        } catch (e: Exception) { AodLog.add("Could not dismiss the lock screen: ${e.message}") }
+        finish()
+    }
 
     /**
      * Safety check, every 2 seconds.
@@ -210,10 +231,17 @@ class AodActivity : ComponentActivity(), SensorEventListener {
      * - Lock screen gone altogether: the AOD would be covering an open phone, so close it.
      */
     private fun ensureLocked() {
-        if (AodState.unlocking || preview) return
+        if (AodState.unlocking || preview || isFinishing) return
         if (km.isDeviceLocked) {
             notedUnlocked = false
             notedGone = false
+            sawLocked = true
+            return
+        }
+        // Unlocked while the AOD was up (not already unlocked when it appeared, which is Smart Lock or similar), and not in a pocket.
+        if (Prefs.unlockThrough && sawLocked && !covered) {
+            sawLocked = false
+            goStraightIn()
             return
         }
         if (km.isKeyguardLocked) {
@@ -382,7 +410,7 @@ class AodActivity : ComponentActivity(), SensorEventListener {
         AodState.unlocking = false
         AodLog.add("AOD resumed deviceLocked=${km.isDeviceLocked} keyguard=${km.isKeyguardLocked}")
         handler.removeCallbacks(relaunch)
-        if (!preview) handler.post(guard)
+        if (!preview) { handler.post(guard); handler.removeCallbacks(unlockWatch); handler.postDelayed(unlockWatch, 500) }
         if (!Prefs.hideCovered && !preview) sm.getDefaultSensor(Sensor.TYPE_LIGHT)?.let { sm.registerListener(this, it, 1_000_000, 2_000_000) }
         if (Prefs.hideCovered) {
             sm.getDefaultSensor(Sensor.TYPE_PROXIMITY)?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL) }
@@ -396,6 +424,7 @@ class AodActivity : ComponentActivity(), SensorEventListener {
         super.onPause()
         AodLog.add("AOD paused finishing=$isFinishing deviceLocked=${km.isDeviceLocked} keyguard=${km.isKeyguardLocked}")
         handler.removeCallbacks(guard)
+        handler.removeCallbacks(unlockWatch)
         if (!isFinishing) handler.postDelayed(relaunch, 400)
         sm.unregisterListener(this)
     }
