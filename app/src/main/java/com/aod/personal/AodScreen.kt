@@ -192,6 +192,9 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
         }
     }
     var batteryExpanded by remember { mutableStateOf(false) }
+    // While the charging detail is open, re-read the current every 2 seconds so it can be watched live.
+    var batTick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(batteryExpanded) { while (batteryExpanded) { delay(2_000); batTick++ } }
     var replying by remember { mutableStateOf<String?>(null) } // key of the notification being replied to
     var replyText by remember { mutableStateOf("") }
     var replyNote by remember { mutableStateOf<String?>(null) }
@@ -593,7 +596,7 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
             }
             val infoC = colorOr(Prefs.infoColor, dim)
             // Battery current (like the Ampere app) and charging type, re-read every minute.
-            val bat = remember(now, battery) { batteryInfo(ctx) }
+            val bat = remember(now, battery, batTick) { batteryInfo(ctx) }
             val batteryText = if (Prefs.showBattery && battery.first >= 0) batteryLine(battery.first, battery.second, bat, Prefs.showMilliamps, batteryExpanded) else null
             val weatherText = weather?.takeIf { Prefs.showWeather }?.let { wx ->
                 val base = WeatherRepo.format(wx, Prefs.fahrenheit, if (weatherExpanded) 2 else Prefs.weatherStyle)
