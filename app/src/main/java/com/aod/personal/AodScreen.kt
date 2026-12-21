@@ -1010,7 +1010,8 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                                 val open = n.key == expanded
                                 val txt = listOf(n.title, n.text).filter { it.isNotBlank() }.joinToString(": ")
                                 // Tap an open message once to read all of it (and again to fold it back up).
-                                val fullTxt = listOf(n.title, n.full).filter { it.isNotBlank() }.joinToString(": ")
+                                // (An app that sends no separate long version, as plain notifications do, has its whole text in the normal one.)
+                                val fullTxt = listOf(n.title, n.full.ifBlank { n.text }).filter { it.isNotBlank() }.joinToString(": ")
                                 // More to read: the app sent a longer version, or what we show is simply cut off by the 3-line preview.
                                 var cut by remember(n.key) { mutableStateOf(false) }
                                 val hasMore = (n.full.isNotBlank() && n.full.trim() != n.text.trim() && fullTxt.length > txt.length) || cut
@@ -1029,7 +1030,7 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                                     Text("Received $stamp", color = dim.copy(alpha = 0.7f), fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(bottom = 2.dp))
                                 }
                                 Text(
-                                    "${n.app} · ${if (all) fullTxt else txt}" + if (open && hasMore && !all) " ▾" else "",
+                                    "${n.app} · ${if (all) fullTxt else txt}",
                                     color = dim.copy(alpha = if (open) 0.9f else 0.55f), fontSize = if (open) 15.sp else 13.sp,
                                     maxLines = if (all) Int.MAX_VALUE else if (open) 3 else 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
                                     onTextLayout = { if (!all && open) cut = it.hasVisualOverflow },
@@ -1053,6 +1054,11 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                                             onLong = { activity?.let { a -> openNotification(a, n) } }
                                         )
                                         .padding(vertical = 6.dp, horizontal = 8.dp)
+                                )
+                                if (open && hasMore) Text(
+                                    if (all) "\u25B4 Tap to fold up" else "\u25BE Tap to read all",
+                                    color = dim.copy(alpha = 0.6f), fontSize = 12.sp, textAlign = TextAlign.Center,
+                                    modifier = Modifier.onTapOnly { showFull = if (showFull == n.key) null else n.key }.padding(bottom = 4.dp, start = 12.dp, end = 12.dp)
                                 )
                                 if (open && replyingNow) ReplyBox(
                                     text = replyText, onText = { replyText = it }, color = dim, accent = accent,
