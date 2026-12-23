@@ -13,6 +13,7 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.MotionEvent
 import android.os.Handler
 import android.os.Looper
@@ -214,9 +215,12 @@ class AodActivity : ComponentActivity(), SensorEventListener {
         }
     }
 
-    /** Face or fingerprint has unlocked the phone underneath: close the AOD and let the lock screen go, so you land in the phone. */
-    private fun goStraightIn() {
-        AodState.log("Phone unlocked by face or fingerprint under the AOD; going straight in (setting on).")
+    /** When an unlock under the AOD was first noticed (0 = none being looked at). */
+    private var unlockSeenAt = 0L
+
+    /** Your fingerprint has unlocked the phone underneath: close the AOD and let the lock screen go, so you land in the phone. */
+    private fun goStraightIn(how: String) {
+        AodState.log("Phone unlocked under the AOD ($how); going straight in (setting on).")
         AodState.suppressRelaunchUntil = System.currentTimeMillis() + 30_000
         try {
             if (km.isKeyguardLocked) km.requestDismissKeyguard(this, null) // unlocked already, so this asks for nothing
@@ -240,8 +244,19 @@ class AodActivity : ComponentActivity(), SensorEventListener {
         }
         // Unlocked while the AOD was up (not already unlocked when it appeared, which is Smart Lock or similar), and not in a pocket.
         if (Prefs.unlockThrough && sawLocked && !covered) {
-            sawLocked = false
-            goStraightIn()
+            // Only a fingerprint counts: face unlock happens just by looking at the AOD. The phone says when a "strong"
+            // biometric (a fingerprint sensor; camera face unlock is not strong) was last used: if that is this unlock, go in.
+            val now = SystemClock.elapsedRealtime()
+            if (unlockSeenAt == 0L) unlockSeenAt = now
+            when (val ago = strongBiometricAgo(this)) {
+                null -> { sawLocked = false; unlockSeenAt = 0L; goStraightIn("this phone cannot say whether it was a fingerprint") }
+                in 0L..8_000L -> { sawLocked = false; unlockSeenAt = 0L; goStraightIn("fingerprint ${ago} ms ago") }
+                else -> if (now - unlockSeenAt > 1_500L) { // give the phone a moment to record the fingerprint first
+                    sawLocked = false
+                    unlockSeenAt = 0L
+                    AodState.log("Phone unlocked under the AOD without a fingerprint (face unlock, most likely); the AOD stays.")
+                }
+            }
             return
         }
         if (km.isKeyguardLocked) {
@@ -590,4 +605,21 @@ class AodActivity : ComponentActivity(), SensorEventListener {
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+}
+
+/**
+ * How long ago (ms) the phone last accepted a "strong" biometric, i.e. a fingerprint (camera face unlock is not strong).
+ * Null when the phone cannot say (Android 14 and older). Long.MAX_VALUE when there has been none since the phone started.
+ */
+fun strongBiometricAgo(ctx: Context): Long? {
+    if (android.os.Build.VERSION.SDK_INT < 35) return null
+    return try {
+        val bm = ctx.getSystemService(android.hardware.biometrics.BiometricManager::class.java) ?: return null
+        val t = bm.javaClass.getMethod("getLastAuthenticationTime", Int::class.javaPrimitiveType)
+            .invoke(bm, android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG) as Long
+        if (t < 0) Long.MAX_VALUE else (SystemClock.elapsedRealtime() - t).coerceAtLeast(0L)
+    } catch (e: Exception) {
+        AodLog.limited("strongbio", 3_600_000L, "fingerprint check unavailable: ${e.javaClass.simpleName} ${e.message}")
+        null
+    }
 }

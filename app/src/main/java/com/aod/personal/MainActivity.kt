@@ -607,9 +607,11 @@ private fun SettingsScreen() {
         if (openSec == "Behaviour") {
             settingItem {
                 Column {
-                    SwitchRow("Go straight into the phone when face or fingerprint unlocks it", Prefs.unlockThrough) { Prefs.unlockThrough = it }
+                    SwitchRow("Go straight into the phone when your fingerprint unlocks it", Prefs.unlockThrough) { Prefs.unlockThrough = it }
                     Text(
-                        "The AOD closes the moment the phone unlocks itself underneath it, with no swipe. With face unlock that can happen just by looking at the AOD. " +
+                        (if (android.os.Build.VERSION.SDK_INT >= 35)
+                            "Your fingerprint on the AOD unlocks the phone and closes the AOD in one go. Face unlock is ignored, so just looking at the AOD never opens the phone. "
+                        else "This phone (older than Android 15) cannot tell a fingerprint from face unlock, so either one takes you straight in. ") +
                             "Whether the fingerprint sensor works while the AOD is showing depends on the phone.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

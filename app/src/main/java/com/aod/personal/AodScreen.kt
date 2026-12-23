@@ -1427,6 +1427,8 @@ fun unlock(activity: Activity) {
         // Heading into the phone: after unlocking, the phone shows the app you were in (nothing is opened over it), and
         // the AOD is kept from coming back meanwhile.
         AodState.suppressRelaunchUntil = System.currentTimeMillis() + 30_000
+        // Face unlock already recognised you underneath: let the lock screen go too, so this one gesture takes you in.
+        if (!km.isDeviceLocked) try { km.requestDismissKeyguard(activity, null) } catch (e: Exception) { }
         activity.finish()
     } else {
         authenticateThen(activity) {
