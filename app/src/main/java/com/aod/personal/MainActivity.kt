@@ -182,6 +182,10 @@ private fun SettingsScreen() {
                     Column(Modifier.weight(1f)) {
                         Text((if (c.ok) "✅ " else if (c.required) "⛔ " else "⚠️ ") + c.title)
                         Text(c.why, style = MaterialTheme.typography.bodySmall)
+                        if (!c.ok) c.steps.forEach { s ->
+                            Text(s.text, Modifier.padding(top = 10.dp), style = MaterialTheme.typography.bodyMedium)
+                            OutlinedButton({ ctx.startActivity(s.intent) }, Modifier.fillMaxWidth()) { Text(s.label) }
+                        }
                     }
                     if (c.manualKey != null) Column(
                         horizontalAlignment = Alignment.End,
@@ -209,7 +213,6 @@ private fun SettingsScreen() {
                         Button({
                             if (c.permission != null) permLauncher.launch(c.permission) else ctx.startActivity(c.intent)
                         }) { Text(c.fixLabel) }
-                        c.extraIntent?.let { ei -> OutlinedButton({ ctx.startActivity(ei) }) { Text(c.extraLabel ?: "More") } }
                     }
                 }
             }

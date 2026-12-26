@@ -15,6 +15,9 @@ import android.os.PowerManager
 import android.provider.Settings
 import androidx.core.app.NotificationManagerCompat
 
+/** One numbered instruction in a multi-step fix, with the button that opens the right page for it. */
+class Step(val text: String, val label: String, val intent: Intent)
+
 /** level: 0 = required (the app will not run without it), 1 = recommended, 2 = optional feature. */
 class Check(
     val title: String,
@@ -24,8 +27,8 @@ class Check(
     val intent: Intent? = null,
     val permission: String? = null,
     val fixLabel: String = "Fix",
-    val extraIntent: Intent? = null,
-    val extraLabel: String? = null,
+    /** For fixes that take several steps: shown one under another, each with its own button, instead of the single fix button. */
+    val steps: List<Step> = emptyList(),
     /** false: still shown as required in the app, but never stops the background service starting. */
     val blocksService: Boolean = true,
     /** Set for steps Android can't detect: the user confirms them by hand ("I've done this"). */
@@ -60,16 +63,46 @@ object Requirements {
         } catch (e: Exception) {
             5000L
         }
+        val samsung = Build.MANUFACTURER.equals("samsung", ignoreCase = true)
+        val accessibility = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+        // Samsung calls the list "Installed apps"; most other phones call it "Downloaded apps" or similar.
+        val helperList = if (samsung) "Installed apps" else "Downloaded apps (or Installed apps / services)"
+        val lockSteps = mutableListOf<Step>()
+        if (Build.VERSION.SDK_INT >= 33) {
+            // Android 13+ greys the helper out for apps installed from a file. The "Allow restricted settings" menu
+            // only appears after the greyed-out entry has been tapped once, so that has to be a step of its own.
+            lockSteps += Step(
+                "Step 1. Tap the button, then $helperList, then My AOD Lock Helper. If it opens, switch it on and you're finished. " +
+                    "If it is grey, tap it anyway, close the 'Restricted setting' message and come back here for step 2.",
+                "1. Open Accessibility", accessibility
+            )
+            lockSteps += Step(
+                "Step 2 (only if it was grey). Tap the button, then the three dots at the top right, then Allow restricted settings. " +
+                    "No three dots? Do step 1 again: they only appear after you have tapped the grey entry.",
+                "2. Open My AOD's app info", Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}"))
+            )
+            lockSteps += Step(
+                "Step 3. Go back to $helperList > My AOD Lock Helper. It is no longer grey: switch it on and tap Allow.",
+                "3. Open Accessibility again", accessibility
+            )
+        } else lockSteps += Step(
+            "Tap the button, then $helperList, then My AOD Lock Helper, and switch it on.",
+            "Open Accessibility", accessibility
+        )
+        lockSteps += if (samsung) Step(
+            "Or, instead of all that: tap the button, then Lock screen > Secure lock settings > Auto lock when screen turns off > Immediately. " +
+                "(Sleeping in your pocket still needs the Lock Helper.)",
+            "Open Settings", Intent(Settings.ACTION_SETTINGS)
+        ) else Step(
+            "Or, instead of all that: tap the button, find the screen lock options and set 'Automatically lock' to Immediately. " +
+                "(Sleeping in your pocket still needs the Lock Helper.)",
+            "Open Security settings", Intent(Settings.ACTION_SECURITY_SETTINGS)
+        )
         l += Check(
             "Phone locks as soon as the screen turns off",
-            "Do ONE of these (neither stops face or fingerprint unlock):\n" +
-                "1) Tap 'Lock helper', scroll down to 'My AOD Lock Helper' under Downloaded services and switch it on. If the switch is greyed out: Settings > Apps > My AOD > the three dots > Allow restricted settings, then try again.\n" +
-                "2) Or tap 'Auto-lock setting' and set 'Automatically lock' to Immediately.",
+            "Switch on My AOD Lock Helper. Face and fingerprint unlock keep working.",
             helper || lockAfter <= 1000L, 0,
-            Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS),
-            fixLabel = "Lock helper",
-            extraIntent = Intent(Settings.ACTION_SECURITY_SETTINGS),
-            extraLabel = "Auto-lock setting",
+            steps = lockSteps,
             blocksService = false
         )
         l += Check(
@@ -107,7 +140,7 @@ object Requirements {
             "Phone's own battery manager: allow high background power",
             if (vivo) "Vivo's battery manager can still stop the app. Settings > Battery > Background power consumption management > My AOD > Allow high background power consumption. Then tap I've done this."
             else "Your phone maker's battery manager can still stop the app. Allow unrestricted or high background power for My AOD. Then tap I've done this.",
-            "bgpower" in confirmed, 0, null, null, "Open settings", null, null, false, "bgpower",
+            "bgpower" in confirmed, 0, null, null, "Open settings", emptyList(), false, "bgpower",
             if (vivo) listOf(
                 comp("com.vivo.abe", "com.vivo.applicationbehaviorengine.ui.ExcessivePowerManagerActivity"),
                 comp("com.iqoo.powersaving", "com.iqoo.powersaving.PowerSavingManagerActivity"),
@@ -118,7 +151,7 @@ object Requirements {
             "Autostart: allow My AOD to start by itself",
             if (vivo) "Settings > Apps > Autostart (or iManager > App manager > Autostart) > turn on My AOD. Then tap I've done this."
             else "Allow My AOD to start by itself / run in the background in your phone's app settings. Then tap I've done this.",
-            "autostart" in confirmed, 0, null, null, "Open settings", null, null, false, "autostart",
+            "autostart" in confirmed, 0, null, null, "Open settings", emptyList(), false, "autostart",
             if (vivo) listOf(
                 comp("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"),
                 comp("com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.BgStartUpManager"),
@@ -128,7 +161,7 @@ object Requirements {
         l += Check(
             "Locked in Recents",
             "Open the Recents screen, then press and hold (or pull down on) the My AOD card and choose Lock. This stops the phone clearing it. Then tap I've done this.",
-            "recentslock" in confirmed, 0, null, null, "Fix", null, null, false, "recentslock"
+            "recentslock" in confirmed, 0, null, null, "Fix", emptyList(), false, "recentslock"
         )
         l += Check(
             "Proximity sensor", "Detects pocket or face-down so the screen goes black and ignores touches. Your phone has none if this fails.",
