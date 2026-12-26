@@ -1203,6 +1203,31 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
                 }
             }
         }
+        // Fingerprint marker over an in-screen sensor. Hidden while anything is open, so it never covers a message or its buttons.
+        if (Prefs.fpMarker && !covered && side == 0 && expanded == null && replying == null && undo == null && replyNote == null &&
+            !weatherExpanded && !calExpanded && !diaryOpen && !batteryExpanded && !mediaControls && !readerControls
+        ) {
+            // The sensor doesn't move, so the marker drifts only a few dp (burn-in protection) rather than with the full pixel shift.
+            val drift = with(density) { 5.dp.roundToPx() }
+            FingerprintMarker(
+                colorOr(Prefs.infoColor, dim),
+                Modifier
+                    .fillMaxSize()
+                    .layout { measurable, c ->
+                        val p = measurable.measure(androidx.compose.ui.unit.Constraints())
+                        layout(c.maxWidth, c.maxHeight) {
+                            p.place(
+                                (c.maxWidth - p.width) / 2 + shiftAnim.x.coerceIn(-drift, drift),
+                                (c.maxHeight * Prefs.fpMarkerY).roundToInt() - p.height / 2 + shiftAnim.y.coerceIn(-drift, drift)
+                            )
+                        }
+                    }
+                    .graphicsLayer { alpha = dimK }
+            ) {
+                AodLog.add("Fingerprint marker touched")
+                activity?.let { unlock(it) }
+            }
+        }
         replyNote?.let { t ->
             Text(
                 t, color = dim, fontSize = 13.sp,
@@ -1229,6 +1254,49 @@ fun AodScreen(covered: Boolean, onWake: () -> Unit) {
             }
         }
     }
+}
+
+/**
+ * Marks where the in-screen fingerprint sensor is. Apps can't read that sensor for unlocking: only the phone's own lock screen can.
+ * So a touch here (a tap, or a finger resting for a moment; not a swipe passing over it) hands over to the lock screen.
+ */
+@Composable
+private fun FingerprintMarker(color: Color, modifier: Modifier, onTouch: () -> Unit) {
+    val act by rememberUpdatedState(onTouch)
+    Box(
+        modifier
+            .size(84.dp)
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    // Null = still resting there when the time ran out.
+                    val swiped = withTimeoutOrNull(120L) {
+                        var moved = false
+                        while (true) {
+                            val c = awaitPointerEvent().changes.first()
+                            if ((c.position - down.position).getDistance() > viewConfiguration.touchSlop) { moved = true; break }
+                            if (!c.pressed) break
+                        }
+                        moved
+                    } ?: false
+                    if (!swiped) act()
+                }
+            }
+            .drawBehind {
+                val line = Stroke(1.5.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                val mid = androidx.compose.ui.geometry.Offset(size.width / 2, size.height / 2)
+                drawCircle(color.copy(alpha = 0.35f), 32.dp.toPx(), mid, style = Stroke(1.dp.toPx()))
+                // Ridges: tall ovals, one inside another, each with its gap in a different place (radius, start angle, sweep).
+                listOf(Triple(3.5f, 150f, 300f), Triple(7.5f, 100f, 285f), Triple(11.5f, 160f, 275f), Triple(15.5f, 130f, 230f), Triple(19.5f, 205f, 130f)).forEach { (r, from, sweep) ->
+                    val rx = r.dp.toPx()
+                    val ry = rx * 1.25f
+                    drawArc(
+                        color.copy(alpha = 0.7f), from, sweep, false,
+                        topLeft = androidx.compose.ui.geometry.Offset(mid.x - rx, mid.y - ry), size = Size(rx * 2, ry * 2), style = line
+                    )
+                }
+            }
+    )
 }
 
 private class UndoInfo(val text: String, val restore: () -> Unit)

@@ -620,6 +620,20 @@ private fun SettingsScreen() {
                     )
                 }
             }
+            settingItem {
+                var marker by remember { mutableStateOf(Prefs.fpMarker) }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SwitchRow("Fingerprint marker on the AOD (for phones with the sensor under the screen)", marker) { marker = it; Prefs.fpMarker = it }
+                    Text(
+                        "Touch the marker to go to the lock screen, where the sensor works. You may need to lift your finger and touch again.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (marker) {
+                        SliderRow("Marker position (left = higher, right = lower). Line it up with the fingerprint symbol on your lock screen", Prefs.fpMarkerY, 0.55f..0.95f) { Prefs.fpMarkerY = it }
+                        OutlinedButton({ ctx.startActivity(Intent(ctx, AodActivity::class.java).putExtra("preview", true)) }) { Text("See it on the AOD (touch the marker to come back)") }
+                    }
+                }
+            }
             settingItem { SwitchRow("Press and hold a notification icon or its message to open the app", Prefs.longPressOpen) { Prefs.longPressOpen = it } }
             settingItem {
                 var taps by remember { mutableIntStateOf(Prefs.openTaps) }
