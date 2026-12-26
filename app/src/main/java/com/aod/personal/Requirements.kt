@@ -139,6 +139,7 @@ object Requirements {
         l += Check(
             "Phone's own battery manager: allow high background power",
             if (vivo) "Vivo's battery manager can still stop the app. Settings > Battery > Background power consumption management > My AOD > Allow high background power consumption. Then tap I've done this."
+            else if (samsung) "Tap Open settings, then Battery, then Unrestricted. Then come back and tap I've done this."
             else "Your phone maker's battery manager can still stop the app. Allow unrestricted or high background power for My AOD. Then tap I've done this.",
             "bgpower" in confirmed, 0, null, null, "Open settings", emptyList(), false, "bgpower",
             if (vivo) listOf(
@@ -148,19 +149,21 @@ object Requirements {
             ) else listOf(details)
         )
         l += Check(
-            "Autostart: allow My AOD to start by itself",
+            if (samsung) "Never auto-sleeping: stop Samsung putting My AOD to sleep" else "Autostart: allow My AOD to start by itself",
             if (vivo) "Settings > Apps > Autostart (or iManager > App manager > Autostart) > turn on My AOD. Then tap I've done this."
+            else if (samsung) "Tap Open settings, then Battery > Background usage limits > Never auto-sleeping apps. Tap + and add My AOD. Then come back and tap I've done this."
             else "Allow My AOD to start by itself / run in the background in your phone's app settings. Then tap I've done this.",
             "autostart" in confirmed, 0, null, null, "Open settings", emptyList(), false, "autostart",
             if (vivo) listOf(
                 comp("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"),
                 comp("com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.BgStartUpManager"),
                 details
-            ) else listOf(details)
+            ) else if (samsung) listOf(Intent(Settings.ACTION_SETTINGS)) else listOf(details)
         )
         l += Check(
             "Locked in Recents",
-            "Open the Recents screen, then press and hold (or pull down on) the My AOD card and choose Lock. This stops the phone clearing it. Then tap I've done this.",
+            if (samsung) "Open the Recents screen, tap the My AOD icon at the top of its card and choose Keep open (Lock this app on older phones). Then tap I've done this."
+            else "Open the Recents screen, then press and hold (or pull down on) the My AOD card and choose Lock. This stops the phone clearing it. Then tap I've done this.",
             "recentslock" in confirmed, 0, null, null, "Fix", emptyList(), false, "recentslock"
         )
         l += Check(
